@@ -31,9 +31,28 @@ begin
     (shared_id, admin_id, 'malezas', 5,
       jsonb_build_object('LOTE', lot_a, 'FECHA', '2026-01-03', 'subregistros',
         jsonb_build_object('malezas_detalle', jsonb_build_array(
-          jsonb_build_object('LOTE', lot_a, 'FECHA', '2026-01-03'),
-          jsonb_build_object('LOTE', lot_b, 'FECHA', '2026-01-03'))))),
+          jsonb_build_object('ID', 'detail-a', 'LOTE', lot_a, 'FECHA', '2026-01-03'),
+          jsonb_build_object('ID', 'detail-b', 'LOTE', lot_b, 'FECHA', '2026-01-03',
+            'malezas', jsonb_build_array(jsonb_build_object('tipo', 'Pasto', 'porcentaje_cobertura', '60'))))))),
     (unrelated_id, admin_id, 'vuelos', 5, jsonb_build_object('LOTE', lot_a));
+  update public.field_records
+  set datos = datos #- '{subregistros,malezas_detalle,1,malezas}'
+  where id = shared_id;
+  if not exists (
+    select 1 from public.field_records where id = shared_id
+      and datos #>> '{subregistros,malezas_detalle,1,malezas,0,tipo}' = 'Pasto'
+  ) then raise exception 'An older app removed weed composition when editing'; end if;
+  update public.field_records
+  set datos = jsonb_set(datos, '{subregistros,malezas_detalle,1,malezas}', '[]'::jsonb)
+  where id = shared_id;
+  if not exists (
+    select 1 from public.field_records where id = shared_id
+      and datos #> '{subregistros,malezas_detalle,1,malezas}' = '[]'::jsonb
+  ) then raise exception 'A current app could not remove weed composition'; end if;
+  update public.field_records
+  set datos = jsonb_set(datos, '{subregistros,malezas_detalle,1,malezas}',
+    '[{"tipo":"Pasto","porcentaje_cobertura":"60"}]'::jsonb)
+  where id = shared_id;
   perform public.save_lot_visit_capture(linked_id, lot_a, '2026-01-01', 3, '2026-01-04',
     jsonb_build_object('ID', linked_id::text, 'FECHA', '2026-01-04', 'FINCA', 'Finca prueba', 'ZONA', zone_name,
       'subregistros', jsonb_build_object('malezas_detalle', jsonb_build_array(
@@ -64,6 +83,7 @@ begin
     where id = shared_id and datos ->> 'LOTE' = lot_b
       and jsonb_array_length(datos #> '{subregistros,malezas_detalle}') = 1
       and datos #>> '{subregistros,malezas_detalle,0,LOTE}' = lot_b
+      and datos #>> '{subregistros,malezas_detalle,0,malezas,0,tipo}' = 'Pasto'
   ) then raise exception 'The other lot in a shared capture was not preserved'; end if;
   if exists (select 1 from public.lot_weekly_visit_program_lots where program_id = v_program_id and lot_code = lot_a)
     or not exists (select 1 from public.lot_weekly_visit_program_lots where program_id = v_program_id and lot_code = lot_b) then

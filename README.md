@@ -134,7 +134,7 @@ La pantalla **Seguimiento de lotes** está disponible solo para administradores,
 
 Con la migración `20261201000000_delete_lot_followup.sql`, un administrador puede eliminar un lote del seguimiento tras confirmar: se borran el plan y sus visitas compartidas, pero se conserva el catálogo de lotes y los detalles de otros lotes en capturas compartidas. Las copias locales se actualizan al sincronizar; las capturas todavía pendientes en otros dispositivos no se borran remotamente y deben revisarse.
 
-En cada detalle de Malezas se pueden agregar tipos y su porcentaje de la cobertura total. La suma no puede superar el 100%; la aplicación también muestra su equivalencia sobre el lote y la incluye en los reportes.
+En cada detalle de Malezas se pueden agregar tipos y su porcentaje de la cobertura total. La suma no puede superar el 100%; la aplicación también muestra su equivalencia sobre el lote y la incluye en los reportes. La migración `20261201010000_preserve_weed_composition.sql` conserva esos tipos cuando una versión anterior edita un detalle sin conocer el nuevo campo.
 
 El seguimiento cuenta cada captura guardada de Malezas que incluya el lote y cuya fecha sea igual o posterior a la fecha del ciclo. Una captura que contenga varias líneas del mismo lote cuenta una sola vez. Las visitas pendientes y atrasadas se comparan con las fechas programadas; **Cumplido** solo aparece cuando el total registrado alcanza la cantidad programada (y existe por lo menos una visita requerida). Un nuevo ciclo reemplaza el plan actual; no se conserva historial de ciclos.
 

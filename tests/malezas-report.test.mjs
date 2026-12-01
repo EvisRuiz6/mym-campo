@@ -12,7 +12,7 @@ const escapeHtml = value => String(value).replace(/[&<>"']/g, character => ({
 })[character]);
 const helpers = runInNewContext(
   appSource.slice(helperStart, helperEnd) +
-  '\n({ malezasReportRows, malezasReportMapSvg, malezasReportControlClass, malezasCompositionText, satelliteMapUrl, formatVisitMapControlPercent })',
+  '\n({ malezasReportRows, malezasReportMapSvg, malezasReportControlClass, malezasCompositionText, satelliteMapUrl, formatVisitMapControlPercent, malezasLocationPoint, malezasLocationMarkers, satelliteMapMarkup, visitMapRings, visitMapControlClass, visitStatsByLot })',
   { esc: escapeHtml, URLSearchParams }
 );
 const reportStart = appSource.indexOf('function malezasReportDocument(record, boundaries) {');
@@ -69,6 +69,59 @@ test('requests satellite imagery using the same projected map extent as the poly
   assert.equal(url.searchParams.get('imageSR'), '32615');
   assert.equal(url.searchParams.get('bbox'), '990,1695,1490,2005');
   assert.equal(url.searchParams.get('size'), '1000,620');
+});
+
+test('projects saved GPS coordinates into the same UTM zone as lot geometry', () => {
+  const point = helpers.malezasLocationPoint('14.12345678, -90.7654321');
+  assert.ok(Math.abs(point.x - 741237.586937) < 0.1);
+  assert.ok(Math.abs(point.y - 1562528.390611) < 0.1);
+  assert.equal(helpers.malezasLocationPoint('sin ubicación'), null);
+  assert.equal(helpers.malezasLocationPoint('91, -90'), null);
+  assert.equal(helpers.malezasLocationPoint('14, 14'), null);
+});
+
+test('shows only valid saved visit locations in the report map', () => {
+  const rows = helpers.malezasReportRows({
+    datos: { 'UBICACIÓN': '14.12345678, -90.7654321', FECHA: '2026-03-01',
+      subregistros: { malezas_detalle: [{ LOTE: '17', '% CONTROL': '80' }] } }
+  });
+  const boundary = { lot_code: '17', geometry: { crs: 'EPSG:32615', rings: [[
+    [741137.586937, 1562428.390611], [741337.586937, 1562428.390611],
+    [741337.586937, 1562628.390611], [741137.586937, 1562628.390611],
+    [741137.586937, 1562428.390611]
+  ]] } };
+  const map = helpers.malezasReportMapSvg([boundary], rows);
+  assert.match(map.markup, /class="malezas-location-point" cx="500\.0" cy="310\.0"/);
+  assert.match(map.markup, /Ubicación guardada de la captura · Lote 0000017/);
+  assert.equal(map.missingLocationCount, 0);
+  const missing = helpers.malezasReportMapSvg([boundary], [{ ...rows[0], location: 'desconocida' }]);
+  assert.doesNotMatch(missing.markup, /malezas-location-point/);
+  assert.equal(missing.missingLocationCount, 1);
+});
+
+test('interactive visit map displays saved GPS points for authorized lots', () => {
+  const start = appSource.indexOf('function renderVisitMap(');
+  const end = appSource.indexOf('\nasync function loadVisitMapBoundaries(', start);
+  const stage = { innerHTML: '', querySelector: () => ({ addEventListener() {} }) };
+  const elements = Object.fromEntries(['summary', 'legend', 'detail', 'status']
+    .map(name => ['#visit-map-' + name, {}]));
+  elements['#visit-map-stage'] = stage;
+  const state = {};
+  const render = runInNewContext(appSource.slice(start, end) + '\nrenderVisitMap', {
+    ...helpers, normalizeVisitMapLotCode: value => String(value).padStart(7, '0'),
+    userCanAccessZone: () => true, $: selector => elements[selector], state, esc: escapeHtml,
+    formatDate: value => value, emptyState: value => value
+  });
+  const boundary = { lot_code: '17', zone: '1', geometry: { crs: 'EPSG:32615', rings: [[
+    [741137, 1562428], [741337, 1562428], [741337, 1562628], [741137, 1562628], [741137, 1562428]
+  ]] } };
+  const visits = helpers.visitStatsByLot([{ tipo: 'malezas', datos: {
+    'UBICACIÓN': '14.12345678, -90.7654321', FECHA: '2026-03-01',
+    subregistros: { malezas_detalle: [{ LOTE: '17', '% CONTROL': '80' }] }
+  } }]);
+  render([boundary], visits);
+  assert.match(stage.innerHTML, /class="malezas-location-point"[^>]*data-visit-lot="0000017"/);
+  assert.match(elements['#visit-map-status'].textContent, /visitas agrupadas pueden compartirla/);
 });
 
 test('builds Malezas report rows with derived coverage and captured images', () => {

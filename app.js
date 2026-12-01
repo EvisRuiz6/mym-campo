@@ -2412,6 +2412,8 @@ function malezasReportDocument(record, boundaries) {
     ' por lote · ' + imageCount + (imageCount === 1 ? ' imagen' : ' imágenes') + '</strong></div>' +
     '<h2 class="malezas-report-section-title">Mapa de lotes muestreados</h2>' +
     '<figure class="malezas-report-map">' + map.markup + '</figure>' + missingMapNote +
+    '<p class="malezas-report-map-note">Punto rojo: ubicación guardada en la captura; las visitas agrupadas pueden compartirla.</p>' +
+    (map.missingLocationCount ? '<p class="malezas-report-map-note">' + map.missingLocationCount + ' visita(s) sin coordenadas válidas.</p>' : '') +
     '<ul class="malezas-report-legend"><li><i class="malezas-report-swatch control-missing"></i> Sin %</li>' +
     '<li><i class="malezas-report-swatch control-low"></i> Menos de 70%</li>' +
     '<li><i class="malezas-report-swatch control-medium-low"></i> 70% a menos de 75%</li>' +
@@ -3783,6 +3785,30 @@ function malezasCoveragePercent(controlValue) {
   const control = visitMapControlPercent(controlValue);
   return control == null ? null : Number((100 - control).toFixed(2));
 }
+function malezasLocationPoint(value) {
+  if (typeof value !== 'string') return null;
+  const match = value.match(/^\s*([+-]?\d+(?:\.\d+)?)\s*[,;]\s*([+-]?\d+(?:\.\d+)?)\s*$/);
+  if (!match) return null;
+  const latitude = Number(match[1]), longitude = Number(match[2]);
+  if (latitude < 0 || latitude > 84 || longitude < -99 || longitude > -87) return null;
+  const radians = Math.PI / 180;
+  const lat = latitude * radians, lon = (longitude + 93) * radians;
+  const a = 6378137, e2 = 0.0066943799901413165, ep2 = e2 / (1 - e2), k = 0.9996;
+  const sin = Math.sin(lat), cos = Math.cos(lat), tan = Math.tan(lat);
+  const n = a / Math.sqrt(1 - e2 * sin * sin), t = tan * tan, c = ep2 * cos * cos, d = cos * lon;
+  const e4 = e2 * e2, e6 = e4 * e2;
+  const meridian = a * ((1 - e2 / 4 - 3 * e4 / 64 - 5 * e6 / 256) * lat -
+    (3 * e2 / 8 + 3 * e4 / 32 + 45 * e6 / 1024) * Math.sin(2 * lat) +
+    (15 * e4 / 256 + 45 * e6 / 1024) * Math.sin(4 * lat) - 35 * e6 / 3072 * Math.sin(6 * lat));
+  const x = 500000 + k * n * (d + (1 - t + c) * d ** 3 / 6 +
+    (5 - 18 * t + t ** 2 + 72 * c - 58 * ep2) * d ** 5 / 120);
+  const y = k * (meridian + n * tan * (d ** 2 / 2 + (5 - t + 9 * c + 4 * c ** 2) * d ** 4 / 24 +
+    (61 - 58 * t + t ** 2 + 600 * c - 330 * ep2) * d ** 6 / 720));
+  return Number.isFinite(x) && Number.isFinite(y) ? { x, y, latitude, longitude } : null;
+}
+function malezasLocationValue(detail, data) {
+  return String(detail['UBICACIÓN'] || detail.ubicacion || data['UBICACIÓN'] || data.ubicacion || '');
+}
 function malezasReportImages(value) {
   const images = Array.isArray(value) ? value : value ? [value] : [];
   return images.filter(image =>
@@ -3823,7 +3849,8 @@ function malezasReportRows(record) {
       malezas: Array.isArray(detail.malezas) ? detail.malezas : [],
       observations: String(detail.OBSERVACIONES || ''),
       catorcena: String(detail.CATORCENA || ''),
-      images: malezasReportImages(detail.IMAGEN)
+      images: malezasReportImages(detail.IMAGEN),
+      location: malezasLocationValue(detail, data)
     };
   });
 }
@@ -3914,6 +3941,8 @@ function malezasSummaryDocument(report, filters, includePhotos, sourceNote, boun
     (report.missingDateExcluded ? '<p>' + report.missingDateExcluded + ' detalle(s) sin fecha válida excluidos del rango.</p>' : '') +
     '<h2>Mapa de lotes incluidos</h2><p>El color representa el porcentaje de control de la visita más reciente incluida en el informe.</p>' +
     '<figure class="malezas-report-map">' + map.markup + '</figure>' +
+    '<p>Punto rojo: ubicación guardada en la captura; las visitas agrupadas pueden compartirla.</p>' +
+    (map.missingLocationCount ? '<p>' + map.missingLocationCount + ' visita(s) sin coordenadas válidas.</p>' : '') +
     (missingLots.length ? '<p>Sin geometría disponible para: ' + esc(missingLots.join(', ')) + '.</p>' : '') +
     (unidentified ? '<p>' + unidentified + ' detalle(s) sin lote identificado no se pueden ubicar en el mapa.</p>' : '') +
     (boundaryNote ? '<p>' + esc(boundaryNote) + '</p>' : '') +
@@ -3957,7 +3986,7 @@ function visitStatsByLot(records) {
       const code = normalizeVisitMapLotCode(detail.LOTE == null ? detail.lote : detail.LOTE);
       if (!code) continue;
       const date = String(detail.FECHA || data.FECHA || data.fecha || record.createdAt || '');
-      const sample = { date, controlPercent: visitMapControlPercent(detail['% CONTROL']),
+      const sample = { date, location: malezasLocationValue(detail, data), controlPercent: visitMapControlPercent(detail['% CONTROL']),
         malezas: Array.isArray(detail.malezas) ? detail.malezas : [] };
       const previous = recordLots.get(code);
       if (!previous || date >= previous.date) recordLots.set(code, sample);
@@ -3967,6 +3996,7 @@ function visitStatsByLot(records) {
       if (code) {
         recordLots.set(code, {
           date: String(data.FECHA || data.fecha || record.createdAt || ''),
+          location: malezasLocationValue(data, data),
           controlPercent: visitMapControlPercent(data['% CONTROL']),
           malezas: Array.isArray(data.malezas) ? data.malezas : []
         });
@@ -3980,11 +4010,13 @@ function visitStatsByLot(records) {
         latestDate: '',
         latestSampleDate: '',
         latestControlPercent: null,
-        owners: new Set()
+        owners: new Set(),
+        locations: []
       };
       lotStats.visits += 1;
       if (record.syncStatus === 'pending') lotStats.pendingVisits += 1;
       if (record.pendingConflict) lotStats.conflictVisits += 1;
+      if (sample.location) lotStats.locations.push({ location: sample.location, date: sample.date });
       if (sample.date && sample.date > lotStats.latestDate) lotStats.latestDate = sample.date;
       if (!lotStats.latestSampleDate || sample.date >= lotStats.latestSampleDate) {
         lotStats.latestSampleDate = sample.date;
@@ -4034,6 +4066,19 @@ function satelliteMapMarkup(url, svg) {
     '" style="position:absolute;inset:0;width:100%;height:100%">' + svg + '</div>' +
     '<small>Imágenes: Esri, Vantor, Earthstar Geographics y la comunidad GIS. Requiere conexión a internet.</small>';
 }
+function malezasLocationMarkers(points, project, interactive) {
+  return points.map(item => {
+    const [x, y] = project([item.point.x, item.point.y]);
+    const label = 'Ubicación guardada de la captura' + (item.lotCode ? ' · Lote ' + item.lotCode : '') +
+      (item.date ? ' · ' + item.date.slice(0, 10) : '') +
+      ' · ' + item.point.latitude + ', ' + item.point.longitude;
+    const action = interactive && item.lotCode
+      ? ' data-visit-lot="' + esc(item.lotCode) + '" tabindex="0" role="button" aria-label="' + esc(label) + '"'
+      : '';
+    return '<circle class="malezas-location-point" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) +
+      '" r="9" fill="#d52d21" stroke="#fff" stroke-width="2"' + action + '><title>' + esc(label) + '</title></circle>';
+  }).join('');
+}
 function malezasReportMapSvg(boundaries, rows) {
   const latestByLot = new Map();
   for (const row of rows) {
@@ -4056,10 +4101,13 @@ function malezasReportMapSvg(boundaries, rows) {
     });
   }
   const lotCodes = new Set(lots.map(lot => lot.lot_code));
-  if (!lots.length) {
+  const points = rows.map(row => ({ point: malezasLocationPoint(row.location), lotCode: row.lotCode, date: row.date }))
+    .filter(item => item.point);
+  if (!lots.length && !points.length) {
     return {
       markup: '<div class="malezas-report-map-empty">No se encontraron geometrías para los lotes incluidos.</div>',
-      lotCodes
+      lotCodes,
+      missingLocationCount: rows.length
     };
   }
 
@@ -4072,6 +4120,15 @@ function malezasReportMapSvg(boundaries, rows) {
         maxX = Math.max(maxX, point[0]);
         maxY = Math.max(maxY, point[1]);
       }
+    }
+    for (const item of points) {
+      minX = Math.min(minX, item.point.x);
+      minY = Math.min(minY, item.point.y);
+      maxX = Math.max(maxX, item.point.x);
+      maxY = Math.max(maxY, item.point.y);
+    }
+    if (!lots.length && minX === maxX && minY === maxY) {
+      minX -= 100; maxX += 100; minY -= 100; maxY += 100;
     }
   }
   const width = 1000, height = 620, padding = 28;
@@ -4111,8 +4168,10 @@ function malezasReportMapSvg(boundaries, rows) {
   return {
     markup: satelliteMapMarkup(satelliteMapUrl(minX, maxY, offsetX, offsetY, scale, width, height),
       '<svg class="malezas-report-map-svg" style="position:relative" viewBox="0 0 ' + width + ' ' + height +
-      '" role="img" aria-label="Mapa de lotes muestreados, coloreados por porcentaje de control">' + shapes + '</svg>'),
-    lotCodes
+      '" role="img" aria-label="Mapa de lotes muestreados, coloreados por porcentaje de control y puntos de ubicación registrados">' +
+      shapes + malezasLocationMarkers(points, project, false) + '</svg>'),
+    lotCodes,
+    missingLocationCount: rows.length - points.length
   };
 }
 function renderVisitMap(boundaries, visits) {
@@ -4148,6 +4207,12 @@ function renderVisitMap(boundaries, visits) {
     return;
   }
 
+  const points = lots.flatMap(lot => {
+    const stats = visits.get(lot.lot_code);
+    return (stats && Array.isArray(stats.locations) ? stats.locations : [])
+      .map(entry => ({ point: malezasLocationPoint(entry.location), lotCode: lot.lot_code, date: entry.date }))
+      .filter(item => item.point);
+  });
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const lot of lots) {
     for (const ring of lot.rings) {
@@ -4157,6 +4222,12 @@ function renderVisitMap(boundaries, visits) {
         maxX = Math.max(maxX, point[0]);
         maxY = Math.max(maxY, point[1]);
       }
+    }
+    for (const item of points) {
+      minX = Math.min(minX, item.point.x);
+      minY = Math.min(minY, item.point.y);
+      maxX = Math.max(maxX, item.point.x);
+      maxY = Math.max(maxY, item.point.y);
     }
   }
   const width = 1000, height = 640, padding = 18;
@@ -4210,14 +4281,16 @@ function renderVisitMap(boundaries, visits) {
   detail.textContent = 'Selecciona un lote para consultar su último porcentaje de control.';
   stage.innerHTML = satelliteMapMarkup(satelliteMapUrl(minX, maxY, offsetX, offsetY, scale, width, height),
     '<svg class="visit-map-svg" style="position:relative" viewBox="0 0 ' + width + ' ' + height +
-    '" role="group" aria-label="Límites de lotes; el color indica el último porcentaje de control registrado">' + paths + '</svg>');
+    '" role="group" aria-label="Límites de lotes; el color indica el último porcentaje de control registrado">' +
+    paths + malezasLocationMarkers(points, project, true) + '</svg>');
   legend.hidden = false;
   const notices = [];
   if (skipped) notices.push(skipped + ' geometrías inválidas o fuera de zona se omitieron.');
   if (unmatchedVisits) notices.push(unmatchedVisits + ' lotes visitados no tienen geometría importada.');
   if (pendingVisits) notices.push(pendingVisits + ' visita(s) mostradas están pendientes de sincronización o revisión.');
+  if (totalVisits > points.length) notices.push((totalVisits - points.length) + ' visita(s) sin coordenadas válidas.');
   $('#visit-map-status').textContent = (notices.length ? notices.join(' ') + ' ' : '') +
-    'El color representa el % CONTROL del muestreo más reciente.';
+    'El color representa el % CONTROL del muestreo más reciente. Los puntos indican la ubicación guardada en la captura; las visitas agrupadas pueden compartirla.';
   stage.querySelector('[data-satellite-image]').addEventListener('error', () => {
     $('#visit-map-status').textContent += ' No se pudo cargar la imagen satelital; revisa tu conexión.';
   }, { once: true });

@@ -130,6 +130,10 @@ if (mode === 'initial') {
     if (entry.querySelector('[data-weed-type]').value !== 'Zacate' ||
         entry.querySelector('[data-weed-percent]').value !== '60' ||
         !entry.querySelector('[data-weed-lot-percent]').textContent.includes('12%')) return 'incorrect weed inputs';
+    const gps = malezasLocationPoint('14.12345678, -90.7654321');
+    if (!gps || Math.abs(gps.x - 741237.586937) > 0.1 || Math.abs(gps.y - 1562528.390611) > 0.1) return 'incorrect GPS projection';
+    const map = malezasReportMapSvg([], [{ lotCode: '0000017', date: '2026-03-01', location: '14.12345678, -90.7654321' }]);
+    if (!map.markup.includes('malezas-location-point')) return 'GPS marker missing';
     return 'ok';
   })()`);
   if (capture !== 'ok') throw new Error('Android Malezas capture failed: ' + capture);

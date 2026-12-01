@@ -24,7 +24,7 @@ function harness(controlValue, percentages) {
       }
     };
   });
-  const question = {}, total = {};
+  const question = {}, total = { dataset: {} };
   const root = {
     querySelector(selector) { return selector === '[data-weed-question]' ? question : total; },
     querySelectorAll() { return entries; }
@@ -40,6 +40,7 @@ test('computes each type as a percentage of coverage, not of the entire lot', ()
   assert.match(h.entries[0].output.textContent, /12% del lote/);
   assert.match(h.entries[1].output.textContent, /8% del lote/);
   assert.equal(h.entries[0].input.error, '');
+  assert.match(h.total.textContent, /Restante: 0%/);
 });
 
 test('rejects totals above 100 and requires control when a type is entered', () => {
@@ -47,9 +48,12 @@ test('rejects totals above 100 and requires control when a type is entered', () 
   update(h.row);
   assert.match(h.control.error, /control/);
   assert.match(h.entries[0].input.error, /100%/);
+  assert.equal(h.total.dataset.invalid, 'true');
+  assert.match(h.total.textContent, /no puede superar/);
   h.entries[1].input.value = '30';
   h.control.value = '80';
   update(h.row);
   assert.equal(h.control.error, '');
   assert.equal(h.entries[0].input.error, '');
+  assert.equal(h.total.dataset.invalid, 'false');
 });

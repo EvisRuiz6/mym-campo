@@ -143,6 +143,7 @@ input[type="file"].text-input { padding: 8px; }
 .weed-entry-equivalent { align-self: center; }
 .weed-entry-remove { justify-self: end; min-height: 44px; }
 .weed-composition [data-add-weed] { justify-self: start; font-size: 13px; }
+.weed-composition [data-weed-total][data-invalid="true"] { color: #a32821; font-weight: 700; }
 .visit-location-swatch { display: inline-block; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 50%; background: #d52d21; box-shadow: 0 0 0 1px #8f211a; }
 .calc-readout { border-radius: 8px; background: #f2f6f2; padding: 10px 12px; font-size: 12px; color: #52655a; }
 .calc-readout strong { color: var(--forest); font-size: 16px; margin-left: 7px; }

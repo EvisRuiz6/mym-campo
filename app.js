@@ -112,7 +112,9 @@ const childSchemas = {
     { label: '% CONTROL', key: '% CONTROL', type: 'number', step: '0.01', min: '0', max: '100' },
     { label: '% COBERTURA', key: '% COBERTURA', type: 'number', step: '0.01', min: '0', max: '100', readonly: true, hint: 'Se calcula automáticamente como 100 menos el % CONTROL.' },
     { label: 'CATORCENA', key: 'CATORCENA', type: 'number', step: '1', readonly: true, hint: 'Se calcula automáticamente según la fecha del detalle.' },
-    { label: 'OBSERVACIONES', key: 'OBSERVACIONES', type: 'textarea', full: true }
+    { label: 'OBSERVACIONES', key: 'OBSERVACIONES', type: 'textarea', full: true },
+    { label: 'PUNTO DE LECTURA', key: 'UBICACIÓN', placeholder: 'Latitud, longitud', full: true,
+      hint: 'Opcional: captura el GPS en este lote. Si queda vacío, se usa la ubicación general de la captura.' }
   ],
   calibracion_pc: [
     { label: 'CODIGO DE APLICADOR' }, { label: 'NOMBRE DEL APLICADOR' }, { label: 'Código de Bomba' },
@@ -1614,7 +1616,11 @@ function updateWeedComposition(row) {
     entry.querySelector('[data-weed-lot-percent]').textContent = coverage == null || percentage == null || !Number.isFinite(percentage)
       ? '' : 'Equivale a ' + Number((coverage * percentage / 100).toFixed(2)) + '% del lote.';
   }
-  root.querySelector('[data-weed-total]').textContent = 'Total de la cobertura: ' + Number(total.toFixed(2)) + '%.';
+  const totalOutput = root.querySelector('[data-weed-total]');
+  const exceeded = total > 100.00000001;
+  totalOutput.dataset.invalid = exceeded ? 'true' : 'false';
+  totalOutput.textContent = 'Total asignado: ' + Number(total.toFixed(2)) + '% de la cobertura. ' +
+    (exceeded ? 'La suma no puede superar el 100%.' : 'Restante: ' + Number(Math.max(0, 100 - total).toFixed(2)) + '%.');
 }
 function syncWeedsDetailDates(rows, dateValue) {
   for (const row of rows) {
@@ -1693,7 +1699,9 @@ function childRowMarkup(key, index, prefix) {
   const fields = childSchemas[key] || [];
   const controls = fields.map(field => fieldMarkup(field, (prefix || '') + 'child-' + slug(key) + '-' + index, false)).join('');
   return '<div class="child-row"><div class="field-grid">' + controls +
-    (key === 'malezas_detalle' ? weedCompositionMarkup() : '') +
+    (key === 'malezas_detalle'
+      ? '<div class="field full location-controls"><button type="button" class="add-row" data-weed-point>Capturar punto GPS del lote</button><span class="field-hint" data-weed-point-status role="status" aria-live="polite"></span></div>' + weedCompositionMarkup()
+      : '') +
     '</div><button type="button" class="remove-row" data-remove-child aria-label="Quitar detalle">Quitar detalle</button></div>';
 }
 function addChildRow(key) {
@@ -3809,6 +3817,10 @@ function malezasLocationPoint(value) {
 function malezasLocationValue(detail, data) {
   return String(detail['UBICACIÓN'] || detail.ubicacion || data['UBICACIÓN'] || data.ubicacion || '');
 }
+function malezasLocationSource(detail, data) {
+  return detail !== data && (detail['UBICACIÓN'] || detail.ubicacion)
+    ? 'Punto de lectura' : 'Ubicación guardada de la captura';
+}
 function malezasReportImages(value) {
   const images = Array.isArray(value) ? value : value ? [value] : [];
   return images.filter(image =>
@@ -3850,7 +3862,8 @@ function malezasReportRows(record) {
       observations: String(detail.OBSERVACIONES || ''),
       catorcena: String(detail.CATORCENA || ''),
       images: malezasReportImages(detail.IMAGEN),
-      location: malezasLocationValue(detail, data)
+      location: malezasLocationValue(detail, data),
+      locationSource: malezasLocationSource(detail, data)
     };
   });
 }
@@ -3986,7 +3999,7 @@ function visitStatsByLot(records) {
       const code = normalizeVisitMapLotCode(detail.LOTE == null ? detail.lote : detail.LOTE);
       if (!code) continue;
       const date = String(detail.FECHA || data.FECHA || data.fecha || record.createdAt || '');
-      const sample = { date, location: malezasLocationValue(detail, data), controlPercent: visitMapControlPercent(detail['% CONTROL']),
+      const sample = { date, location: malezasLocationValue(detail, data), locationSource: malezasLocationSource(detail, data), controlPercent: visitMapControlPercent(detail['% CONTROL']),
         malezas: Array.isArray(detail.malezas) ? detail.malezas : [] };
       const previous = recordLots.get(code);
       if (!previous || date >= previous.date) recordLots.set(code, sample);
@@ -3997,6 +4010,7 @@ function visitStatsByLot(records) {
         recordLots.set(code, {
           date: String(data.FECHA || data.fecha || record.createdAt || ''),
           location: malezasLocationValue(data, data),
+          locationSource: malezasLocationSource(data, data),
           controlPercent: visitMapControlPercent(data['% CONTROL']),
           malezas: Array.isArray(data.malezas) ? data.malezas : []
         });
@@ -4016,7 +4030,7 @@ function visitStatsByLot(records) {
       lotStats.visits += 1;
       if (record.syncStatus === 'pending') lotStats.pendingVisits += 1;
       if (record.pendingConflict) lotStats.conflictVisits += 1;
-      if (sample.location) lotStats.locations.push({ location: sample.location, date: sample.date });
+      if (sample.location) lotStats.locations.push({ location: sample.location, source: sample.locationSource, date: sample.date });
       if (sample.date && sample.date > lotStats.latestDate) lotStats.latestDate = sample.date;
       if (!lotStats.latestSampleDate || sample.date >= lotStats.latestSampleDate) {
         lotStats.latestSampleDate = sample.date;
@@ -4069,7 +4083,7 @@ function satelliteMapMarkup(url, svg) {
 function malezasLocationMarkers(points, project, interactive) {
   return points.map(item => {
     const [x, y] = project([item.point.x, item.point.y]);
-    const label = 'Ubicación guardada de la captura' + (item.lotCode ? ' · Lote ' + item.lotCode : '') +
+    const label = (item.source || 'Ubicación guardada de la captura') + (item.lotCode ? ' · Lote ' + item.lotCode : '') +
       (item.date ? ' · ' + item.date.slice(0, 10) : '') +
       ' · ' + item.point.latitude + ', ' + item.point.longitude;
     const action = interactive && item.lotCode
@@ -4101,7 +4115,7 @@ function malezasReportMapSvg(boundaries, rows) {
     });
   }
   const lotCodes = new Set(lots.map(lot => lot.lot_code));
-  const points = rows.map(row => ({ point: malezasLocationPoint(row.location), lotCode: row.lotCode, date: row.date }))
+  const points = rows.map(row => ({ point: malezasLocationPoint(row.location), lotCode: row.lotCode, date: row.date, source: row.locationSource }))
     .filter(item => item.point);
   if (!lots.length && !points.length) {
     return {
@@ -4210,7 +4224,7 @@ function renderVisitMap(boundaries, visits) {
   const points = lots.flatMap(lot => {
     const stats = visits.get(lot.lot_code);
     return (stats && Array.isArray(stats.locations) ? stats.locations : [])
-      .map(entry => ({ point: malezasLocationPoint(entry.location), lotCode: lot.lot_code, date: entry.date }))
+      .map(entry => ({ point: malezasLocationPoint(entry.location), lotCode: lot.lot_code, date: entry.date, source: entry.source }))
       .filter(item => item.point);
   });
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -4611,6 +4625,33 @@ function captureWeedsLocation(root) {
       : error.code === 3
         ? 'El GPS tardó demasiado. Pulsa “Actualizar ubicación” para reintentar o ingresa las coordenadas.'
         : 'No se pudo obtener el GPS. Revisa el dispositivo o ingresa las coordenadas manualmente.';
+    button.disabled = false;
+  }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+}
+function captureWeedsDetailLocation(row, button) {
+  const input = row && row.querySelector('[data-child-field="UBICACIÓN"]');
+  const status = row && row.querySelector('[data-weed-point-status]');
+  if (!input || !status) throw new Error('No se pudo encontrar el campo de ubicación del lote.');
+  const previous = input.value;
+  button.disabled = true;
+  status.textContent = 'Buscando ubicación GPS del lote…';
+  requestDeviceLocation(position => {
+    if (!input.isConnected) return;
+    button.disabled = false;
+    const dialog = input.closest('dialog');
+    if (dialog && !dialog.open) return;
+    if (input.value !== previous) {
+      status.textContent = 'Se conservó la ubicación editada mientras se obtenía el GPS.';
+    } else {
+      input.value = position.coords.latitude.toFixed(6) + ', ' + position.coords.longitude.toFixed(6);
+      status.textContent = 'Punto guardado para este lote; precisión aproximada: ' + Math.round(position.coords.accuracy) + ' m.';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  }, error => {
+    if (!input.isConnected) return;
+    status.textContent = error.code === 1
+      ? 'Permite la ubicación o escribe las coordenadas del lote.'
+      : 'No se pudo obtener el GPS. Reintenta o escribe las coordenadas del lote.';
     button.disabled = false;
   }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
 }
@@ -6483,6 +6524,12 @@ document.addEventListener('click', event => {
   const memberDeleteButton = event.target.closest('[data-member-delete]');
   if (memberDeleteButton) {
     deleteMember(memberDeleteButton).catch(handleCloudError);
+    return;
+  }
+  const weedPoint = event.target.closest('[data-weed-point]');
+  if (weedPoint) {
+    if (weedPoint.closest('#weekly-capture-form') && weeklyCapture && (weeklyCapture.busy || weeklyCapture.saving)) return;
+    captureWeedsDetailLocation(weedPoint.closest('.child-row'), weedPoint);
     return;
   }
   const addWeed = event.target.closest('[data-add-weed]');

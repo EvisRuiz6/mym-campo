@@ -57,3 +57,32 @@ test('does not overwrite coordinates entered while GPS is resolving', () => {
   assert.match(harness.status.textContent, /se conservó la ubicación escrita manualmente/);
   assert.equal(harness.button.disabled, false);
 });
+
+test('captures an individual lot GPS point and keeps manual edits made while waiting', () => {
+  const start = appSource.indexOf('function captureWeedsDetailLocation(');
+  const end = appSource.indexOf('\nfunction renderUsers', start);
+  let success, failure, events = 0;
+  const capture = runInNewContext(appSource.slice(start, end) + '\ncaptureWeedsDetailLocation', {
+    requestDeviceLocation: (ok, fail) => { success = ok; failure = fail; },
+    Event: class { constructor(type) { this.type = type; } }
+  });
+  const input = { value: '', isConnected: true, closest: () => null, dispatchEvent() { events++; } };
+  const status = {};
+  const button = {};
+  const row = { querySelector: selector => selector === '[data-weed-point-status]' ? status : input };
+  capture(row, button);
+  assert.equal(button.disabled, true);
+  success({ coords: { latitude: 14.12345678, longitude: -90.7654321, accuracy: 10 } });
+  assert.equal(input.value, '14.123457, -90.765432');
+  assert.equal(events, 1);
+  assert.equal(button.disabled, false);
+  capture(row, button);
+  input.value = '14, -90';
+  success({ coords: { latitude: 15, longitude: -91, accuracy: 10 } });
+  assert.equal(input.value, '14, -90');
+  assert.match(status.textContent, /conservó/);
+  capture(row, button);
+  failure({ code: 1 });
+  assert.match(status.textContent, /Permite la ubicación/);
+  assert.equal(button.disabled, false);
+});

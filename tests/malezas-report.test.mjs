@@ -99,6 +99,17 @@ test('shows only valid saved visit locations in the report map', () => {
   assert.equal(missing.missingLocationCount, 1);
 });
 
+test('uses the specific lot reading instead of the shared capture location', () => {
+  const [row] = helpers.malezasReportRows({ datos: {
+    'UBICACIÓN': '14, -91',
+    subregistros: { malezas_detalle: [{ LOTE: '17', 'UBICACIÓN': '14.2, -90.7' }] }
+  } });
+  assert.equal(row.location, '14.2, -90.7');
+  assert.equal(row.locationSource, 'Punto de lectura');
+  const map = helpers.malezasReportMapSvg([], [row]);
+  assert.match(map.markup, /Punto de lectura · Lote 0000017/);
+});
+
 test('interactive visit map displays saved GPS points for authorized lots', () => {
   const start = appSource.indexOf('function renderVisitMap(');
   const end = appSource.indexOf('\nasync function loadVisitMapBoundaries(', start);

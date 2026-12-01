@@ -134,10 +134,28 @@ if (mode === 'initial') {
     if (!gps || Math.abs(gps.x - 741237.586937) > 0.1 || Math.abs(gps.y - 1562528.390611) > 0.1) return 'incorrect GPS projection';
     const map = malezasReportMapSvg([], [{ lotCode: '0000017', date: '2026-03-01', location: '14.12345678, -90.7654321' }]);
     if (!map.markup.includes('malezas-location-point')) return 'GPS marker missing';
+    window.__weedTest = root;
+    document.body.appendChild(root);
     return 'ok';
   })()`);
   if (capture !== 'ok') throw new Error('Android Malezas capture failed: ' + capture);
   console.log('Android Malezas capture hides image upload and calculates weed coverage');
+  const gpsTimer = setInterval(() => {
+    try { adb('emu', 'geo', 'fix', '-90.1234', '14.5678'); }
+    catch (error) { console.error('Unable to provide emulator GPS fix:', error.message); }
+  }, 2000);
+  try {
+    await evaluate("window.__weedTest.querySelector('[data-weed-point]').click(); true");
+    let location = '';
+    for (let i = 0; i < 30; i++) {
+      location = await evaluate("window.__weedTest.querySelector('[data-child-field=\"UBICACIÓN\"]').value");
+      if (location) break;
+      await sleep(1000);
+    }
+    if (location !== '14.567800, -90.123400') throw new Error('Lot GPS capture failed: ' + location);
+  } finally { clearInterval(gpsTimer); }
+  await evaluate("window.__weedTest.remove(); true");
+  console.log('Android GPS button captured the individual lot point');
   const preview = await evaluate(`(() => {
     const html = '<!doctype html><html><body><h1>Reporte Malezas</h1><p>Lote 17</p></body></html>';
     showMalezasReportActions(html, () => true);

@@ -138,6 +138,7 @@ jobs:
           (cd android && ANDROID_VERSION_CODE=1 ./gradlew --no-daemon assembleDebug)
           adb install -r android/app/build/outputs/apk/debug/app-debug.apk
           node scripts/android-device-check.mjs initial
+          node scripts/android-installer-check.mjs
           (cd android && ANDROID_VERSION_CODE=2 ./gradlew --no-daemon assembleDebug)
           adb install -r android/app/build/outputs/apk/debug/app-debug.apk
           node scripts/android-device-check.mjs updated

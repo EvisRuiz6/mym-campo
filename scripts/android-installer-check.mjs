@@ -24,6 +24,9 @@ for (let i = 0; i < 50; i++) {
   const xml = adb('shell', 'cat', '/sdcard/install-window.xml');
   if (/problem parsing|análisis del paquete|parse|can't install|App not installed/i.test(xml)) {
     console.log(xml);
+    console.log(adb('logcat', '-d', '-t', '1500').split('\n').filter(line =>
+      /packageinstaller|packageparser|parsing|permission denial|fileprovider|PackageManager/i.test(line)
+    ).join('\n'));
     throw new Error('Android installer reported a parsing or installation error');
   }
   const node = xml.match(/<node[^>]*text="(?:INSTALL|Install|INSTALAR|Instalar)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);

@@ -52,6 +52,8 @@ En la web, **Actualización de la app** consulta `version.json` directamente en 
 
 La comprobación web no actualiza la APK nativa. En Android, **Actualización de la app** consulta la última versión pública de GitHub Releases, muestra el avance y verifica el identificador, la versión y el certificado de la APK antes de abrir el instalador del sistema. Android solicita confirmación y puede pedir permiso para instalar desde MyM Campo; al volver a abrir la app se comprueba la versión instalada. La actualización compatible no borra los datos locales. En iOS se utiliza la versión web, no una APK.
 
+Si el actualizador de una APK antigua muestra un error de análisis, descarga la versión firmada desde la página oficial de Releases y ábrela desde el navegador o Descargas; confirma **Actualizar** sin desinstalar. Puede ser necesario autorizar al navegador para instalar aplicaciones. Las APK antiguas firmadas con una clave diferente no se pueden reemplazar así; no las desinstales sin respaldar sus datos.
+
 El resumen acumulado de Malezas abre una vista con **Cerrar** y **Descargar PDF**. Para guardar el archivo, selecciona **Guardar como PDF** en la ventana de impresión del navegador o de Android y confirma la ubicación. Los mapas satelitales necesitan conexión; si las imágenes no cargan, el reporte muestra un error en lugar de guardar un PDF incompleto.
 
 1. Crea un proyecto Supabase en la organización que administrará los datos.

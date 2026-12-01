@@ -22,10 +22,11 @@ await copyFile(iconPath, resolve(drawableDirectory, 'ic_launcher_cane.xml'));
 await mkdir(xmlDirectory, { recursive: true });
 await copyFile(resolve(root, 'android-assets/update_paths.xml'), resolve(xmlDirectory, 'update_paths.xml'));
 await copyFile(resolve(root, 'android-assets/MymNativePlugin.java'), resolve(javaDirectory, 'MymNativePlugin.java'));
+await copyFile(resolve(root, 'android-assets/UpdateFileProvider.java'), resolve(javaDirectory, 'UpdateFileProvider.java'));
 if (!manifest.includes('</application>') || !manifest.includes('</manifest>')) throw new Error('El manifiesto Android no tiene el formato esperado.');
 const configuredManifest = manifest.replace(iconReference, 'android:icon="@drawable/ic_launcher_cane"')
   .replace('</application>', `<provider
-            android:name="androidx.core.content.FileProvider"
+            android:name=".UpdateFileProvider"
             android:authorities="\${applicationId}.updates"
             android:exported="false"
             android:grantUriPermissions="true">

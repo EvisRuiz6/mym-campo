@@ -112,7 +112,7 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -avd mym-test -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
           trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
-          timeout 300 adb wait-for-device
+          timeout 120 adb wait-for-device || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }
           for n in {1..120}; do
             [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == "1" ]] && break
             sleep 3

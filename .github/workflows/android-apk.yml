@@ -23,6 +23,10 @@ on:
         description: Publicar APK firmada en GitHub Releases
         type: boolean
         default: false
+      device_test:
+        description: Verificar GPS, exportación y actualización en emulador Android
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -41,6 +45,9 @@ jobs:
           [[ "$ANDROID_VERSION_NAME" =~ ^[A-Za-z0-9._-]{1,40}$ ]] || { echo "Nombre de versión inválido"; exit 1; }
           if [[ "${{ inputs.publish }}" == "true" && "${{ inputs.mode }}" != "release" ]]; then
             echo "Solo una compilación firmada se puede publicar."; exit 1
+          fi
+          if [[ "${{ inputs.device_test }}" == "true" && ("${{ inputs.mode }}" != "release" || "$ANDROID_VERSION_CODE" != "1") ]]; then
+            echo "La prueba de dispositivo requiere la versión 1 y una firma estable."; exit 1
           fi
       - name: Descargar código
         uses: actions/checkout@v6
@@ -84,6 +91,39 @@ jobs:
         if: inputs.mode == 'validate'
         working-directory: android
         run: ./gradlew --no-daemon assembleDebug
+      - name: Probar Android en emulador
+        if: inputs.device_test
+        timeout-minutes: 20
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/mym-signing.p12
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_TEST_SIGNED: 'true'
+        run: |
+          set -euo pipefail
+          sudo chmod 666 /dev/kvm
+          set +o pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "system-images;android-35;google_apis;x86_64" >/dev/null
+          sdk_status=${PIPESTATUS[1]}
+          set -o pipefail
+          test "$sdk_status" -eq 0
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n mym-test -k "system-images;android-35;google_apis;x86_64"
+          "$ANDROID_HOME/emulator/emulator" -avd mym-test -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          timeout 300 adb wait-for-device
+          for n in {1..120}; do
+            [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == "1" ]] && break
+            sleep 3
+          done
+          [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == "1" ]] || { echo "Emulador no inició"; exit 1; }
+          adb shell input keyevent 82
+          (cd android && ANDROID_VERSION_CODE=1 ./gradlew --no-daemon assembleDebug)
+          adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+          node scripts/android-device-check.mjs initial
+          (cd android && ANDROID_VERSION_CODE=2 ./gradlew --no-daemon assembleDebug)
+          adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+          node scripts/android-device-check.mjs updated
       - name: Guardar APK firmado
         if: inputs.mode == 'release'
         uses: actions/upload-artifact@v4

@@ -58,10 +58,15 @@ await writeFile(gradlePath, gradle
   .replace('    buildTypes {', `    signingConfigs {
         release {
             storeFile file(System.getenv("ANDROID_KEYSTORE_PATH") ?: "missing-keystore")
+            storeType "PKCS12"
             storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
             keyAlias "mymcampo"
             keyPassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
         }
     }
     buildTypes {`)
+  .replace('    buildTypes {', `    buildTypes {
+        debug {
+            if (System.getenv("ANDROID_TEST_SIGNED") == "true") signingConfig signingConfigs.release
+        }`)
   .replace('            minifyEnabled false', '            signingConfig signingConfigs.release\n            minifyEnabled false'));

@@ -200,7 +200,7 @@ public class MymNativePlugin extends Plugin {
                 }
                 File directory = new File(getContext().getCacheDir(), "updates");
                 if (!directory.exists() && !directory.mkdirs()) throw new IllegalStateException("No se pudo preparar la descarga.");
-                part = new File(directory, "update.part");
+                part = new File(directory, "update.part.apk");
                 File apk = new File(directory, "update.apk");
                 connection = (HttpURLConnection) new URL(url).openConnection();
                 connection.setConnectTimeout(20000);

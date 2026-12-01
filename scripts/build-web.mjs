@@ -11,6 +11,7 @@ const files = [
   'config.js',
   'excel-export.js',
   'manifest.json',
+  'version.json',
   'service-worker.js',
   'icon.svg',
   'brand-lockup.svg',

@@ -5,7 +5,8 @@ const PROFILE_KEY = 'mym-campo-auth-profile';
 const INVITE_PENDING_KEY = 'mym-campo-invite-pending';
 const LOT_LOOKUP_CACHE_KEY = 'mym-campo-lot-lookup:';
 const WORKSPACE_MENU_KEY = 'mym-campo-workspace-menu:';
-const WORKSPACE_PAGES = ['inicio', 'capturar', 'pendientes', 'registros', 'gestionar', 'variacion-vuelo', 'clima-grafica', 'seguimiento-lotes', 'programacion-semanal', 'usuarios', 'exportar-excel'];
+const WEB_VERSION = 74;
+const WORKSPACE_PAGES = ['inicio', 'capturar', 'pendientes', 'registros', 'gestionar', 'variacion-vuelo', 'clima-grafica', 'seguimiento-lotes', 'programacion-semanal', 'usuarios', 'exportar-excel', 'actualizacion'];
 const NO_EMAIL_AUTH_DOMAIN = 'users.mym-campo.invalid';
 const ROLE_OPTIONS = ['aereo', 'terrestre', 'supervisor', 'coordinador', 'admin'];
 const modules = {
@@ -212,7 +213,7 @@ const childSchemas = {
 };
 const $ = (selector, root) => (root || document).querySelector(selector);
 const $$ = (selector, root) => [...(root || document).querySelectorAll(selector)];
-const state = { db: null, user: null, authSession: null, configured: false, syncConnected: false, syncBusy: false, syncIdleWaiters: [], syncRequested: false, flightActivityLaborBusy: false, flightActivityLaborQueue: Promise.resolve(), flightActivityLaborUpdatePromise: null, refreshPromise: null, currentModule: null, editingRecord: null, recordTimeTimer: null, lotLookup: Object.create(null), lotLookupRequests: new Map(), zoneOptions: [], zonesReady: false, usersLoadPromise: null, visitMap: null, flightReportRecords: [], flightVariationRecords: [], flightVariationLoadSeq: 0, flightVariationDrone: '', flightVariationSource: '', climateRecords: [], climateLoadSeq: 0, climateSelected: '', climateSource: '', acceptingInvite: false, lotFollowupPlans: [], lotFollowupVisits: [], lotWeeklyPrograms: [], lotFollowupLoadPromise: null, lotFollowupDateId: 0, editingLotFollowup: null, editingLotWeeklyProgramId: null, lotWeeklyProgramDraftKey: '', lotWeeklyProgramDraftLotCodes: [] };
+const state = { db: null, user: null, authSession: null, configured: false, syncConnected: false, syncBusy: false, syncIdleWaiters: [], syncRequested: false, refreshPromise: null, currentModule: null, editingRecord: null, recordTimeTimer: null, lotLookup: Object.create(null), lotLookupRequests: new Map(), zoneOptions: [], zonesReady: false, usersLoadPromise: null, visitMap: null, flightReportRecords: [], flightVariationRecords: [], flightVariationLoadSeq: 0, flightVariationDrone: '', flightVariationSource: '', climateRecords: [], climateLoadSeq: 0, climateSelected: '', climateSource: '', acceptingInvite: false, lotFollowupPlans: [], lotFollowupVisits: [], lotWeeklyPrograms: [], lotFollowupLoadPromise: null, lotFollowupDateId: 0, editingLotFollowup: null, editingLotWeeklyProgramId: null, lotWeeklyProgramDraftKey: '', lotWeeklyProgramDraftLotCodes: [] };
 
 function lotLookupCacheKey() {
   const scopeKey = [state.user.role, ...(state.user.allowedZones || []).slice().sort()].join(':');
@@ -328,42 +329,6 @@ function clearFlightEntryFields(form) {
     const input = form && form.querySelector('[name="' + name + '"]');
     if (input) input.value = '';
   }
-}
-function flightActivityLaborUpdates(records, contextId, labor, ownerId, ownerUsername) {
-  const activityId = String(contextId || '');
-  const activityLabor = String(labor || '').trim();
-  if (!activityId || !activityLabor) return [];
-  return (Array.isArray(records) ? records : []).reduce((updates, record) => {
-    const data = record && record.datos && typeof record.datos === 'object' && !Array.isArray(record.datos)
-      ? record.datos
-      : null;
-    const sameOwner = record && ownerId && record.ownerId
-      ? record.ownerId === ownerId
-      : !!(record && ownerUsername && record.ownerUsername === ownerUsername);
-    if (!data || record.tipo !== 'vuelos' || record.syncStatus === 'delete-pending' || !sameOwner ||
-        String(data.contexto_vuelos_id || '') !== activityId ||
-        String(data.labor || '').trim() === activityLabor) return updates;
-    const updated = { ...record, datos: { ...data, labor: activityLabor } };
-    if (record.syncStatus === 'synced') {
-      updated.syncStatus = 'pending';
-      updated.syncOrigin = 'activity-update';
-      updated.reviewStatus = 'pending';
-      updated.reviewedBy = null;
-      updated.reviewedAt = null;
-      updated.reviewNote = null;
-    }
-    updates.push(updated);
-    return updates;
-  }, []);
-}
-function resolveFlightActivityLaborSelection(input, requestedLabor, result) {
-  if (!input) return false;
-  if (result && result.ok) input.dataset.activityLabor = requestedLabor;
-  const isCurrentSelection = input.isConnected && input.value === requestedLabor;
-  if (isCurrentSelection && (!result || !result.ok)) {
-    input.value = input.dataset.activityLabor || '';
-  }
-  return isCurrentSelection;
 }
 function setWorkContextStatus(moduleKey, message, hasError) {
   const status = $('[data-work-context-status="' + moduleKey + '"]', $('#form-fields'));
@@ -847,11 +812,6 @@ async function syncCloudRecords(importLegacy) {
     if (importLegacy) throw new Error('Conéctate a internet antes de importar los registros.');
     return { uploaded: 0, downloaded: 0 };
   }
-  if (state.flightActivityLaborBusy) {
-    if (importLegacy) throw new Error('Espera a que termine la actualización de la labor de la actividad antes de importar.');
-    state.syncRequested = true;
-    return { uploaded: 0, downloaded: 0 };
-  }
   if (state.syncBusy) {
     if (importLegacy) throw new Error('La sincronización ya está en curso. Intenta de nuevo en unos segundos.');
     state.syncRequested = true;
@@ -964,7 +924,7 @@ async function syncCloudRecords(importLegacy) {
     state.syncBusy = false;
     const waiters = state.syncIdleWaiters.splice(0);
     for (const resolve of waiters) resolve();
-    if (state.syncRequested && !state.flightActivityLaborBusy && navigator.onLine) {
+    if (state.syncRequested && navigator.onLine) {
       Promise.resolve().then(() => syncCloudRecords(false)).catch(handleCloudError);
     }
   }
@@ -972,69 +932,6 @@ async function syncCloudRecords(importLegacy) {
 function waitForSyncIdle() {
   if (!state.syncBusy) return Promise.resolve();
   return new Promise(resolve => state.syncIdleWaiters.push(resolve));
-}
-async function applyFlightActivityLabor(contextId, labor, ownerId, ownerUsername) {
-  if (!String(contextId || '').trim() || !String(labor || '').trim()) {
-    return { ok: true, updated: 0, pending: false };
-  }
-  while (state.syncBusy) await waitForSyncIdle();
-  state.flightActivityLaborBusy = true;
-  let updates = [];
-  let updateError = null;
-  try {
-    updates = flightActivityLaborUpdates(await getRecords(), contextId, labor, ownerId, ownerUsername);
-    if (updates.length) await putRecords(updates);
-  } catch (error) {
-    updateError = error;
-  } finally {
-    state.flightActivityLaborBusy = false;
-  }
-
-  if (state.syncRequested && state.configured && navigator.onLine) {
-    try {
-      await syncCloudRecords(false);
-    } catch (error) {
-      handleCloudError(error);
-    }
-  } else if (!updateError && updates.length && state.configured && navigator.onLine) {
-    try {
-      await syncCloudRecords(false);
-    } catch (error) {
-      handleCloudError(error);
-    }
-  }
-  if (updateError) {
-    console.error('No se pudo actualizar la labor de los vuelos relacionados.', updateError);
-    toast('No se pudo actualizar la labor de todos los vuelos de la actividad. Inténtalo de nuevo.');
-    return { ok: false, updated: updates.length, pending: true, error: updateError };
-  }
-
-  await refreshLists();
-  const updatedIds = new Set(updates.map(record => record.id));
-  const localRecords = await getRecords();
-  const pending = localRecords.some(record => updatedIds.has(record.id) && record.syncStatus === 'pending');
-  return { ok: true, updated: updates.length, pending };
-}
-function queueFlightActivityLaborUpdate(contextId, labor, ownerId, ownerUsername) {
-  const previous = state.flightActivityLaborQueue || Promise.resolve();
-  const update = previous.catch(error => {
-    console.error('Falló una actualización anterior de la labor de Vuelos.', error);
-  }).then(() => applyFlightActivityLabor(contextId, labor, ownerId, ownerUsername));
-  const handled = update.catch(error => {
-    console.error('No se pudo completar la actualización de la labor de Vuelos.', error);
-    toast('No se pudo actualizar la labor de los vuelos relacionados. Inténtalo de nuevo.');
-    return { ok: false, updated: 0, pending: true, error };
-  });
-  state.flightActivityLaborQueue = handled;
-  state.flightActivityLaborUpdatePromise = handled;
-  return handled;
-}
-function flightActivityLaborMessage(result) {
-  if (!result || !result.updated) return 'Labor guardada para los siguientes vuelos de esta actividad.';
-  if (result.pending) {
-    return 'Labor actualizada localmente en ' + result.updated + ' vuelo(s); se sincronizará al recuperar conexión.';
-  }
-  return 'Labor actualizada en ' + result.updated + ' vuelo(s) de esta actividad.';
 }
 async function refreshCloudProfile() {
   const profile = await fetchProfile(state.authSession.user.id);
@@ -1319,16 +1216,41 @@ function weedsFields(prefix) {
 function eppFields() {
   return commonFields() + '<section class="form-section"><h2>Labor y asistencia</h2><div class="field-grid">' +
     fieldMarkup({ label: 'Tipo de labor', name: 'labor', type: 'select', required: true, options: ['Madurante', 'Premadurante', 'Bioestimulante'] }, 'f-labor', true) +
-    fieldMarkup({ label: 'Personas que llegaron a esta labor', name: 'personas_llegaron', type: 'number', min: '0', step: '1', value: '0', readonly: true, hint: 'Se calcula sumando las personas que asistieron por función.' }, 'f-arrived-count', true) +
-    '</div></section><section class="form-section"><h2>Personas que asistieron por función</h2><p class="field-hint">Ingresa las personas por función; el total de la sección anterior se actualizará automáticamente.</p><div class="field-grid">' +
+    '<div hidden>' + fieldMarkup({ label: 'Personas que llegaron a esta labor', name: 'personas_llegaron', type: 'number', min: '0', step: '1', value: '0', readonly: true }, 'f-arrived-count', true) + '</div>' +
+    '</div></section><section class="form-section"><h2>Personas que asistieron por función</h2><p class="field-hint">Ingresa las personas que asistieron por función.</p><div class="field-grid">' +
     eppFunctions.map((role, i) => '<div class="field"><label class="field-label" for="attended-' + i + '">' + esc(role.label) + '</label><input id="attended-' + i + '" class="text-input attendance-count" type="number" min="0" step="1" data-function="' + esc(role.key) + '" value="0" inputmode="numeric"></div>').join('') +
-    '<div class="field full"><div class="calc-readout">Asistencia total por función <strong id="attendance-total-output">0 personas</strong></div></div></div></section><section class="form-section"><h2>Personas que cumplen con todo el EPP por función</h2><p class="field-hint">Estimación automática con base en el menor conteo de cumplimiento entre los elementos requeridos. Puede no representar a las mismas personas.</p><div class="field-grid">' +
+    '<div class="field full" hidden><div class="calc-readout">Asistencia total por función <strong id="attendance-total-output">0 personas</strong></div></div></div></section><section class="form-section" hidden><h2>Personas que cumplen con todo el EPP por función</h2><p class="field-hint">Estimación automática con base en el menor conteo de cumplimiento entre los elementos requeridos. Puede no representar a las mismas personas.</p><div class="field-grid">' +
     eppFunctions.map((role, i) => '<div class="field"><label class="field-label" for="fully-equipped-' + i + '">' + esc(role.label) + '</label><input id="fully-equipped-' + i + '" class="text-input fully-equipped-count" type="number" min="0" max="0" step="1" data-function="' + esc(role.key) + '" value="0" readonly><small class="field-hint">Estimación de quienes cumplen con todo</small></div>').join('') +
     '<div class="field full"><div class="calc-readout">Cumplimiento general <strong id="epp-general-output">0% (0 de 0 personas)</strong></div></div></div></section><section class="form-section"><h2>Cumplimiento por persona y elemento de EPP</h2><p class="field-hint">Ingresa manualmente cuántas personas de cada función cumplen con cada elemento. El total no puede superar la asistencia de esa función.</p>' +
     eppFunctions.map((role, roleIndex) => '<section class="epp-role-card"><h3>' + esc(role.label) + '</h3><div class="epp-item-grid">' + role.items.map((item, itemIndex) => {
       const inputId = 'epp-' + roleIndex + '-' + itemIndex;
       return '<div class="field"><label class="field-label" for="' + inputId + '">' + esc(item) + '</label><input id="' + inputId + '" class="text-input epp-item-count" type="number" min="0" max="0" step="1" data-function="' + esc(role.key) + '" data-item="' + esc(item) + '" value="0" inputmode="numeric" required><small class="field-hint">Cantidad de personas que cumplen</small></div>';
     }).join('') + '</div></section>').join('') + '</section>';
+}
+function calculateEppSummary(attendanceByFunction, complianceByFunction) {
+  const fullyEquippedByFunction = Object.fromEntries(eppFunctions.map(role => {
+    const attended = Number(attendanceByFunction[role.key]) || 0;
+    const counts = role.items.map(item => Number((complianceByFunction[role.key] || {})[item]) || 0);
+    return [role.key, counts.length ? Math.min(attended, ...counts) : 0];
+  }));
+  const attended = Object.values(attendanceByFunction).reduce((sum, count) => sum + (Number(count) || 0), 0);
+  const fullyEquipped = Object.values(fullyEquippedByFunction).reduce((sum, count) => sum + count, 0);
+  return {
+    personas_llegaron: attended,
+    asistencia_general: attended,
+    personas_completamente_equipadas_por_funcion: fullyEquippedByFunction,
+    personas_completamente_equipadas: fullyEquipped,
+    cumplimiento_epp_general_pct: attended > 0 ? (fullyEquipped / attended) * 100 : null
+  };
+}
+function readEppInputs(root) {
+  return {
+    asistencia_por_funcion: Object.fromEntries($$('.attendance-count', root).map(input => [input.dataset.function, Number(input.value) || 0])),
+    cumplimiento_epp_por_funcion: Object.fromEntries(eppFunctions.map(role => [role.key, Object.fromEntries(
+      $$('.epp-item-count', root).filter(input => input.dataset.function === role.key)
+        .map(input => [input.dataset.item, Number(input.value) || 0])
+    )]))
+  };
 }
 const flightLitersPerHaByLabor = Object.freeze({
   Madurante: 14,
@@ -1584,7 +1506,7 @@ function flightFields() {
     type: 'select',
     required: true,
     options: laborOptions,
-    hint: 'La labor se asigna a todos los vuelos de esta actividad. Si la cambias, se actualizan los vuelos guardados.'
+    hint: 'La labor elegida se aplicará a los siguientes vuelos; los vuelos guardados conservan su labor.'
   }, 'f-labor', true);
   return '<section class="form-section flight-report-launch"><div><h2>Consulta de vuelos cargados</h2><p class="field-hint">Filtra las capturas por fechas, finca, zona y labor; consulta los totales o imprime un PDF acumulado.</p></div><button id="open-flight-report" class="secondary-button" data-open-flight-report type="button">Resumen y PDF acumulado</button></section>' +
     workContextControls('vuelos') + commonFields(false, { includeRecordTime: false, extraFields: activityLaborField }) +
@@ -1801,7 +1723,6 @@ function chooseModule(key) {
   const module = modules[key];
   const canEditExisting = state.editingRecord && state.editingRecord.tipo === key && canManageRecord(state.editingRecord);
   if (!module || (!userCanOpenModule(key) && !canEditExisting)) { toast('Este apartado no está disponible para tu perfil.'); return; }
-  if (key === 'vuelos') state.flightActivityLaborUpdatePromise = null;
   state.currentModule = key;
   $('#form-title').textContent = module.title;
   $('#form-subtitle').textContent = module.subtitle;
@@ -1838,31 +1759,25 @@ function chooseModule(key) {
   }
   if (key === 'epp') {
     const updateEppSummary = () => {
-      const attendance = $$('.attendance-count', $('#form-fields'));
-      const attendanceByFunction = Object.fromEntries(attendance.map(input => [input.dataset.function, Number(input.value) || 0]));
-      $('#form-fields [name="personas_llegaron"]').value = String(Object.values(attendanceByFunction).reduce((sum, count) => sum + count, 0));
+      const inputs = readEppInputs($('#form-fields'));
+      const attendanceByFunction = inputs.asistencia_por_funcion;
+      const summary = calculateEppSummary(attendanceByFunction, inputs.cumplimiento_epp_por_funcion);
+      $('#form-fields [name="personas_llegaron"]').value = String(summary.personas_llegaron);
       $$('.epp-item-count, .fully-equipped-count', $('#form-fields')).forEach(input => {
         const max = attendanceByFunction[input.dataset.function] || 0;
         input.max = String(max);
         input.setCustomValidity(Number(input.value) > max ? 'No puede superar la asistencia registrada para esta función.' : '');
       });
       $$('.fully-equipped-count', $('#form-fields')).forEach(input => {
-        const role = eppFunctions.find(item => item.key === input.dataset.function);
-        const itemCounts = role ? role.items.map(item => {
-          const itemInput = $$('.epp-item-count', $('#form-fields')).find(candidate =>
-            candidate.dataset.function === role.key && candidate.dataset.item === item
-          );
-          return Number(itemInput && itemInput.value) || 0;
-        }) : [];
-        input.value = String(itemCounts.length ? Math.min(...itemCounts, attendanceByFunction[input.dataset.function] || 0) : 0);
+        input.value = String(summary.personas_completamente_equipadas_por_funcion[input.dataset.function] || 0);
       });
       $$('.fully-equipped-count', $('#form-fields')).forEach(input => {
         input.setCustomValidity(Number(input.value) > (attendanceByFunction[input.dataset.function] || 0)
           ? 'No puede superar la asistencia registrada para esta función.'
           : '');
       });
-      const attended = Object.values(attendanceByFunction).reduce((sum, count) => sum + count, 0);
-      const fullyEquipped = $$('.fully-equipped-count', $('#form-fields')).reduce((sum, input) => sum + (Number(input.value) || 0), 0);
+      const attended = summary.asistencia_general;
+      const fullyEquipped = summary.personas_completamente_equipadas;
       const percent = attended > 0 ? (fullyEquipped / attended) * 100 : 0;
       $('#attendance-total-output').textContent = attended + (attended === 1 ? ' persona' : ' personas');
       $('#epp-general-output').textContent = percent.toFixed(1) + '% (' + fullyEquipped + ' de ' + attended + ' personas)';
@@ -1904,22 +1819,7 @@ function chooseModule(key) {
   }
   if (key === 'vuelos' && !state.editingRecord) {
     const contextInput = $('[name="contexto_vuelos_id"]', $('#form-fields'));
-    const laborInput = $('[name="labor"]', $('#form-fields'));
     if (contextInput && !contextInput.value) contextInput.value = crypto.randomUUID();
-    if (laborInput) laborInput.dataset.activityLabor = laborInput.value;
-    if (savedWorkContext && contextInput && laborInput && contextInput.value && laborInput.value) {
-      state.flightActivityLaborUpdatePromise = queueFlightActivityLaborUpdate(
-        contextInput.value,
-        laborInput.value,
-        state.user.id,
-        state.user.username
-      ).then(result => {
-        if (state.currentModule === 'vuelos' && result.ok) {
-          setWorkContextStatus('vuelos', flightActivityLaborMessage(result), false);
-        }
-        return result;
-      });
-    }
   }
   if (key === 'calibraciones_pcpm') $('#pcpm-labor').addEventListener('change', event => renderPcpmDetails(event.target.value));
   if (key === 'calibracion_aguilon') $('#ag-tipo-aguilon').addEventListener('change', event => renderAguilonDetails(event.target.value));
@@ -1960,14 +1860,8 @@ async function serializeForm(form, recordId, previousData, moduleKey) {
     );
   }
   if (moduleKey === 'epp') {
-    const attendance = $$('.attendance-count', $('#form-fields'));
-    data.asistencia_por_funcion = Object.fromEntries(attendance.map(input => [input.dataset.function, Number(input.value) || 0]));
-    data.asistencia_general = Object.values(data.asistencia_por_funcion).reduce((sum, count) => sum + count, 0);
-    data.personas_completamente_equipadas_por_funcion = Object.fromEntries($$('.fully-equipped-count', $('#form-fields')).map(input => [input.dataset.function, Number(input.value) || 0]));
-    data.personas_completamente_equipadas = Object.values(data.personas_completamente_equipadas_por_funcion).reduce((sum, count) => sum + count, 0);
-    data.cumplimiento_epp_general_pct = data.asistencia_general > 0 ? (data.personas_completamente_equipadas / data.asistencia_general) * 100 : null;
-    data.cumplimiento_epp_por_funcion = Object.fromEntries(eppFunctions.map(role => [role.key, Object.fromEntries($$('.epp-item-count', $('#form-fields')).filter(input => input.dataset.function === role.key).map(input => [input.dataset.item, Number(input.value) || 0]))]));
-    data.personas_llegaron = Number(data.personas_llegaron) || 0;
+    const inputs = readEppInputs($('#form-fields'));
+    Object.assign(data, inputs, calculateEppSummary(inputs.asistencia_por_funcion, inputs.cumplimiento_epp_por_funcion));
   }
   if (moduleKey === 'vuelos') {
     const metrics = calculateFlightMetrics(data.labor, data.litros, data.area_ha);
@@ -6020,6 +5914,101 @@ function registerWebServiceWorker() {
     navigator.serviceWorker.register('./service-worker.js').catch(error => console.warn('No se pudo activar el modo sin conexión', error));
   }
 }
+function nativeApp() {
+  return !!(window.Capacitor && window.Capacitor.isNativePlatform());
+}
+function showUpdateVersion() {
+  $('#installed-version').textContent = nativeApp()
+    ? 'Interfaz incluida: ' + WEB_VERSION + '. La versión del paquete Android no está disponible.'
+    : 'Versión web instalada: ' + WEB_VERSION;
+  const completed = sessionStorage.getItem('mym-campo-update-target');
+  if (!nativeApp() && completed === String(WEB_VERSION)) {
+    sessionStorage.removeItem('mym-campo-update-target');
+    $('#update-status').textContent = 'Actualización web completada. Tus datos locales se conservan.';
+  } else if (!nativeApp() && completed) {
+    sessionStorage.removeItem('mym-campo-update-target');
+    $('#update-status').textContent = 'No se pudo confirmar la versión solicitada. Busca actualizaciones de nuevo.';
+  }
+}
+async function checkWebUpdate() {
+  const status = $('#update-status');
+  const install = $('#install-update');
+  install.hidden = true;
+  if (nativeApp()) {
+    status.textContent = 'La actualización de la APK aún no está configurada. No desinstales la aplicación: podrías perder datos locales.';
+    return;
+  }
+  if (!navigator.onLine) {
+    status.textContent = 'Sin conexión. Conéctate para buscar actualizaciones.';
+    return;
+  }
+  status.textContent = 'Buscando actualizaciones…';
+  try {
+    const response = await fetch('./version.json', { cache: 'no-store' });
+    if (!response.ok) throw new Error('Servidor respondió ' + response.status);
+    const manifest = await response.json();
+    if (!Number.isSafeInteger(manifest.webVersion) || manifest.webVersion < 1) throw new Error('Manifiesto de versión inválido');
+    if (manifest.webVersion > WEB_VERSION) {
+      install.dataset.version = String(manifest.webVersion);
+      install.hidden = false;
+      status.textContent = 'Está disponible la versión web ' + manifest.webVersion + '.';
+    } else if (manifest.webVersion === WEB_VERSION) {
+      status.textContent = 'Ya tienes la versión web publicada.';
+    } else {
+      status.textContent = 'La versión publicada es anterior a esta instalación. No se realizará ningún cambio.';
+    }
+  } catch (error) {
+    console.error('No se pudo consultar la versión publicada.', error);
+    status.textContent = 'No se pudo consultar la versión publicada. Revisa la conexión e inténtalo de nuevo.';
+  }
+}
+function serviceWorkerVersion(worker) {
+  return new Promise(resolve => {
+    if (!worker) { resolve(null); return; }
+    const channel = new MessageChannel();
+    const timer = setTimeout(() => { channel.port1.close(); resolve(null); }, 2000);
+    channel.port1.onmessage = event => {
+      clearTimeout(timer);
+      channel.port1.close();
+      resolve(event.data && event.data.webVersion);
+    };
+    worker.postMessage({ type: 'GET_WEB_VERSION' }, [channel.port2]);
+  });
+}
+async function installWebUpdate() {
+  const status = $('#update-status');
+  const button = $('#install-update');
+  const target = Number(button.dataset.version);
+  if (!Number.isSafeInteger(target) || target <= WEB_VERSION) return;
+  if (!navigator.onLine) { status.textContent = 'Sin conexión. Conéctate para instalar la actualización.'; return; }
+  if (!('serviceWorker' in navigator)) { status.textContent = 'Este navegador no permite actualizar la app sin conexión.'; return; }
+  if (!window.confirm('Se recargará la aplicación. Guarda antes cualquier captura en edición. ¿Continuar?')) return;
+  button.disabled = true;
+  status.textContent = 'Descargando y preparando la actualización…';
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    if (!registration) throw new Error('No hay service worker registrado');
+    await registration.update();
+    const deadline = Date.now() + 20000;
+    let activeVersion = null;
+    while (Date.now() < deadline) {
+      activeVersion = await serviceWorkerVersion(navigator.serviceWorker.controller);
+      if (activeVersion === target) break;
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+    if (activeVersion !== target) throw new Error('La versión nueva aún no está activa');
+    sessionStorage.setItem('mym-campo-update-target', String(target));
+    status.textContent = 'Actualización descargada; recargando…';
+    location.reload();
+  } catch (error) {
+    console.error('No se pudo instalar la actualización web.', error);
+    status.textContent = 'No se pudo completar la actualización. Tus datos no se han borrado; vuelve a intentarlo.';
+    button.disabled = false;
+  }
+}
+$('#check-update').addEventListener('click', checkWebUpdate);
+$('#install-update').addEventListener('click', installWebUpdate);
+showUpdateVersion();
 $$('[data-menu-group]').forEach(group => group.addEventListener('toggle', () => saveWorkspaceMenu()));
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && $('#workspace-menu').classList.contains('mobile-open')) {
@@ -6192,34 +6181,6 @@ $('#capture-form').addEventListener('change', event => {
     updateFlightMetricsReadouts();
   }
   if (state.currentModule === 'malezas') updateWeedsDatesForInput(event.target);
-  if (state.currentModule === 'vuelos' && !state.editingRecord && event.target.name === 'labor') {
-    const laborInput = event.target;
-    const previousLabor = laborInput.dataset.activityLabor || '';
-    if (!laborInput.value) {
-      laborInput.value = previousLabor;
-      updateFlightMetricsReadouts();
-    } else {
-      const requestedLabor = laborInput.value;
-      const contextInput = $('[name="contexto_vuelos_id"]', $('#form-fields'));
-      setWorkContextStatus('vuelos', 'Actualizando la labor en los vuelos asociados...', false);
-      state.flightActivityLaborUpdatePromise = queueFlightActivityLaborUpdate(
-        contextInput && contextInput.value,
-        requestedLabor,
-        state.user.id,
-        state.user.username
-      ).then(result => {
-        if (!resolveFlightActivityLaborSelection(laborInput, requestedLabor, result)) return result;
-        if (!result || !result.ok) {
-          updateFlightMetricsReadouts();
-          saveWorkContextDraft('vuelos', false);
-          setWorkContextStatus('vuelos', 'No se pudo actualizar la labor de los vuelos asociados.', true);
-        } else {
-          setWorkContextStatus('vuelos', flightActivityLaborMessage(result), false);
-        }
-        return result;
-      });
-    }
-  }
   if (WORK_CONTEXT_MODULES.includes(state.currentModule)) saveWorkContextDraft(state.currentModule, false);
 });
 $('#form-fields').addEventListener('change', event => {
@@ -6234,10 +6195,6 @@ $('#capture-form').addEventListener('submit', async event => {
   const editing = state.editingRecord;
   const moduleKey = state.currentModule;
   const captureTime = captureTimestamp();
-  if (moduleKey === 'vuelos' && state.flightActivityLaborUpdatePromise) {
-    const activityLaborUpdate = await state.flightActivityLaborUpdatePromise;
-    if (!activityLaborUpdate || !activityLaborUpdate.ok) return;
-  }
   if (editing && editing.syncStatus === 'synced' && !navigator.onLine) {
     toast('Conéctate a internet para guardar cambios de una captura sincronizada.');
     return;
@@ -6291,16 +6248,6 @@ $('#capture-form').addEventListener('submit', async event => {
   }
   try {
     await putRecord(record);
-    let flightActivityLaborResult = null;
-    if (editing && moduleKey === 'vuelos') {
-      const ownerId = record.ownerId || (record.ownerUsername === state.user.username ? state.user.id : null);
-      flightActivityLaborResult = await queueFlightActivityLaborUpdate(
-        record.datos.contexto_vuelos_id,
-        record.datos.labor,
-        ownerId,
-        record.ownerUsername || state.user.username
-      );
-    }
     await refreshLists();
     if (!editing && moduleKey === 'vuelos') {
       clearFlightEntryFields($('#form-fields'));
@@ -6326,13 +6273,7 @@ $('#capture-form').addEventListener('submit', async event => {
       : editing
       ? editing.syncStatus === 'synced' ? 'Cambios guardados; la captura volvió a revisión pendiente.' : 'Cambios guardados en este dispositivo.'
       : 'Guardado en este dispositivo.';
-    toast(flightActivityLaborResult
-      ? flightActivityLaborResult.ok
-        ? flightActivityLaborResult.updated
-          ? 'Cambios guardados. ' + flightActivityLaborMessage(flightActivityLaborResult)
-          : savedMessage
-        : 'Captura guardada, pero no se pudo actualizar la labor de todos los vuelos de la actividad.'
-      : savedMessage);
+    toast(savedMessage);
     navigate(editing ? 'gestionar' : 'inicio');
     if (navigator.onLine) syncCloudRecords(false).catch(handleCloudError);
   } catch (error) {

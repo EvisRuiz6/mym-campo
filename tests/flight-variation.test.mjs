@@ -163,7 +163,7 @@ test('flight form stores a shared context and assigns its capture hour on save',
   assert.equal(includeRecordTime, false);
   assert.match(activityFields, /name="labor"/);
   assert.equal(fields.find(field => field.name === 'labor').label, 'Labor de la actividad');
-  assert.match(fields.find(field => field.name === 'labor').hint, /todos los vuelos de esta actividad/);
+  assert.match(fields.find(field => field.name === 'labor').hint, /vuelos guardados conservan su labor/);
   assert.doesNotMatch(markup.slice(markup.indexOf('<h2>Datos del vuelo</h2>')), /name="labor"/);
   assert.equal(fields.find(field => field.name === 'dron').type, 'select');
 

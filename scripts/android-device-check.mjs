@@ -41,7 +41,7 @@ function evaluate(expression) {
         reject(new Error(JSON.stringify(message.error || message.result.exceptionDetails)));
       } else resolve(message.result.result.value);
     });
-    socket.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
+    socket.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true, userGesture: true } }));
   });
 }
 
@@ -119,9 +119,15 @@ if (mode === 'initial') {
   })`);
   if (persisted.local !== 'preservado' || persisted.record !== 'dato-guardado') throw new Error('Local data was not preserved during update');
   console.log('Signed in-place Android update preserved localStorage and IndexedDB');
-  await evaluate(`window.__pdfTest='pending'; window.Capacitor.Plugins.MymNative.printReport({
-    html: '<!doctype html><html><body><h1>Reporte Malezas</h1><p>Lote 17</p></body></html>'
-  }).then(() => window.__pdfTest='opened').catch(e => window.__pdfTest='error:'+e.message); true`);
+  const preview = await evaluate(`(() => {
+    const report = window.open('', '_blank');
+    if (!report) return false;
+    showMalezasReportActions(report, '<!doctype html><html><body><h1>Reporte Malezas</h1><p>Lote 17</p></body></html>', () => true);
+    window.__reportPreview = report;
+    report.document.getElementById('malezas-report-download').click();
+    return true;
+  })()`);
+  if (!preview) throw new Error('Android could not open the Malezas report preview');
   let printClicked = false;
   let destinationOpened = false;
   let pdfSelected = false;

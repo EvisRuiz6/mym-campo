@@ -103,12 +103,16 @@ jobs:
           set -euo pipefail
           sudo chmod 666 /dev/kvm
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           set +o pipefail
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64" >/dev/null
           sdk_status=${PIPESTATUS[1]}
           set -o pipefail
           test "$sdk_status" -eq 0
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n mym-test -k "system-images;android-35;google_apis;x86_64"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n mym-test -p "$ANDROID_AVD_HOME/mym-test.avd" -k "system-images;android-35;google_apis;x86_64"
+          test -f "$ANDROID_AVD_HOME/mym-test.ini" || { echo "No se creó el AVD"; find "$ANDROID_USER_HOME" -maxdepth 3 -type f; exit 1; }
           "$ANDROID_HOME/emulator/emulator" -avd mym-test -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
           trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT

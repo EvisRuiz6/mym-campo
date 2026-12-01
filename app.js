@@ -4644,7 +4644,7 @@ function captureWeedsDetailLocation(row, button) {
       status.textContent = 'Se conservó la ubicación editada mientras se obtenía el GPS.';
     } else {
       input.value = position.coords.latitude.toFixed(6) + ', ' + position.coords.longitude.toFixed(6);
-      status.textContent = 'Punto guardado para este lote; precisión aproximada: ' + Math.round(position.coords.accuracy) + ' m.';
+      status.textContent = 'Punto capturado; precisión aproximada: ' + Math.round(position.coords.accuracy) + ' m. Guarda la visita para conservarlo.';
       input.dispatchEvent(new Event('input', { bubbles: true }));
     }
   }, error => {

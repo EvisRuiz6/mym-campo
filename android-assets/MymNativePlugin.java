@@ -7,7 +7,17 @@ import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.net.Uri;
 import android.os.Build;
+import android.os.CancellationSignal;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.ParcelFileDescriptor;
+import android.os.Bundle;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintManager;
 import android.provider.Settings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import androidx.activity.result.ActivityResult;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSObject;
@@ -34,6 +44,7 @@ public class MymNativePlugin extends Plugin {
     private final Object exportLock = new Object();
     private boolean exportActive;
     private boolean updateActive;
+    private boolean printActive;
 
     private File exportFile() {
         return new File(getContext().getCacheDir(), "mym-export.json");
@@ -148,6 +159,81 @@ public class MymNativePlugin extends Plugin {
     private int signatureFlags() {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
             ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+    }
+
+    @PluginMethod
+    public void printReport(PluginCall call) {
+        String html = call.getString("html");
+        if (html == null || html.isEmpty()) {
+            call.reject("El reporte está vacío.");
+            return;
+        }
+        synchronized (this) {
+            if (printActive) {
+                call.reject("Ya hay un reporte abierto para guardar.");
+                return;
+            }
+            printActive = true;
+        }
+        getActivity().runOnUiThread(() -> {
+            WebView webView = new WebView(getActivity());
+            Handler handler = new Handler(Looper.getMainLooper());
+            webView.getSettings().setJavaScriptEnabled(true);
+            webView.setWebViewClient(new WebViewClient() {
+                private boolean started;
+                @Override
+                public void onPageFinished(WebView view, String url) {
+                    if (started) return;
+                    started = true;
+                    long deadline = android.os.SystemClock.elapsedRealtime() + 20000;
+                    Runnable check = new Runnable() {
+                        @Override public void run() {
+                            view.evaluateJavascript("(function(){const i=Array.from(document.images);return i.some(x=>!x.complete)?'waiting':i.some(x=>!x.naturalWidth)?'error':'ready'})()", result -> {
+                                if ("\"waiting\"".equals(result) && android.os.SystemClock.elapsedRealtime() < deadline) {
+                                    handler.postDelayed(this, 250);
+                                    return;
+                                }
+                                if (!"\"ready\"".equals(result)) {
+                                    view.destroy();
+                                    synchronized (MymNativePlugin.this) { printActive = false; }
+                                    call.reject("No se pudieron cargar las imágenes del reporte. Revisa tu conexión.");
+                                    return;
+                                }
+                                try {
+                                    PrintManager manager = (PrintManager) getActivity().getSystemService(Activity.PRINT_SERVICE);
+                                    if (manager == null) throw new IllegalStateException("No está disponible la impresión de Android.");
+                                    PrintDocumentAdapter delegate = view.createPrintDocumentAdapter("Malezas");
+                                    PrintDocumentAdapter adapter = new PrintDocumentAdapter() {
+                                        @Override public void onStart() { delegate.onStart(); }
+                                        @Override public void onLayout(PrintAttributes oldAttributes, PrintAttributes newAttributes,
+                                                CancellationSignal cancellationSignal, LayoutResultCallback callback, Bundle extras) {
+                                            delegate.onLayout(oldAttributes, newAttributes, cancellationSignal, callback, extras);
+                                        }
+                                        @Override public void onWrite(android.print.PageRange[] pages, ParcelFileDescriptor destination,
+                                                CancellationSignal cancellationSignal, WriteResultCallback callback) {
+                                            delegate.onWrite(pages, destination, cancellationSignal, callback);
+                                        }
+                                        @Override public void onFinish() {
+                                            delegate.onFinish();
+                                            view.destroy();
+                                            synchronized (MymNativePlugin.this) { printActive = false; }
+                                        }
+                                    };
+                                    manager.print("Reporte Malezas", adapter, null);
+                                    call.resolve();
+                                } catch (Exception error) {
+                                    view.destroy();
+                                    synchronized (MymNativePlugin.this) { printActive = false; }
+                                    call.reject("No se pudo abrir la opción para guardar el PDF.", error);
+                                }
+                            });
+                        }
+                    };
+                    check.run();
+                }
+            });
+            webView.loadDataWithBaseURL("https://localhost/", html, "text/html", "UTF-8", null);
+        });
     }
 
     @PluginMethod

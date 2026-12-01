@@ -261,7 +261,7 @@ test('maps filtered lots with their latest included control and reports missing 
   assert.doesNotMatch(filteredHtml, />0000018<\/text>/);
 });
 
-test('loads authorized boundaries before printing and stops if the account changes', async () => {
+test('prepares the summary with authorized boundaries and stops if the account changes', async () => {
   const start = appSource.indexOf('async function printMalezasSummary()');
   const end = appSource.indexOf('\nfunction handleMalezasSummaryError(', start);
   assert.ok(start >= 0 && end > start);
@@ -269,10 +269,10 @@ test('loads authorized boundaries before printing and stops if the account chang
   let current = user;
   let changed = false;
   let written = '';
-  let printed = false;
+  let canDownload;
   let closed = false;
   const printWindow = { document: { open() {}, write(html) { written = html; }, close() {} },
-    focus() {}, print() { printed = true; }, close() { closed = true; } };
+    focus() {}, close() { closed = true; } };
   const context = {
     malezasSummary: { user, records: [], source: 'Fuente' },
     sameOfflineScope: expected => current === expected,
@@ -285,16 +285,54 @@ test('loads authorized boundaries before printing and stops if the account chang
     },
     userCanAccessZone: zone => zone === '1',
     malezasSummaryDocument: (_report, _filters, _photos, _source, boundaries) => JSON.stringify(boundaries),
-    waitForReportImages: async () => {}, renderMalezasSummary() {}
+    showMalezasReportActions: (_window, html, guard) => { written = html; canDownload = guard; },
+    renderMalezasSummary() {}
   };
   const print = runInNewContext(appSource.slice(start, end) + '\nprintMalezasSummary', context);
   await print();
   assert.equal(written, '[{"zone":"1"}]');
-  assert.equal(printed, true);
+  assert.equal(canDownload(), true);
+  current = { id: 'two' };
+  assert.equal(canDownload(), false);
+  current = user;
   changed = true;
-  printed = false;
   await assert.rejects(print(), /Cambió la cuenta o sus permisos/);
-  assert.equal(printed, false);
+  assert.equal(closed, true);
+});
+
+test('report preview closes and downloads using the appropriate platform', async () => {
+  const start = appSource.indexOf('function showMalezasReportActions(');
+  const end = appSource.indexOf('\nasync function generateMalezasPdf(', start);
+  assert.ok(start >= 0 && end > start);
+  const elements = Object.fromEntries(['malezas-report-download', 'malezas-report-close', 'malezas-report-status']
+    .map(id => [id, { addEventListener(_type, callback) { this.click = callback; } }]));
+  let written = '', closed = false, printed = false, nativeHtml = '';
+  const reportWindow = {
+    document: { open() {}, write(html) { written = html; }, close() {}, getElementById: id => elements[id] },
+    close() { closed = true; }, focus() {}, print() { printed = true; }
+  };
+  let native = false, allowed = true;
+  const context = {
+    nativeApp: () => native, waitForReportImages: async () => {},
+    window: { Capacitor: { Plugins: { MymNative: { printReport: async ({ html }) => { nativeHtml = html; } } } } },
+    console
+  };
+  const show = runInNewContext(appSource.slice(start, end) + '\nshowMalezasReportActions', context);
+  const html = '<html><body>Reporte</body></html>';
+  show(reportWindow, html, () => allowed);
+  assert.match(written, /Descargar PDF/);
+  await elements['malezas-report-download'].click();
+  assert.equal(printed, true);
+  native = true;
+  await elements['malezas-report-download'].click();
+  assert.equal(nativeHtml, html);
+  assert.match(elements['malezas-report-status'].textContent, /Guardar como PDF/);
+  allowed = false;
+  nativeHtml = '';
+  await elements['malezas-report-download'].click();
+  assert.equal(nativeHtml, '');
+  assert.match(elements['malezas-report-status'].textContent, /Cambió la cuenta/);
+  elements['malezas-report-close'].click();
   assert.equal(closed, true);
 });
 

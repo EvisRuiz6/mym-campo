@@ -5,7 +5,7 @@ const PROFILE_KEY = 'mym-campo-auth-profile';
 const INVITE_PENDING_KEY = 'mym-campo-invite-pending';
 const LOT_LOOKUP_CACHE_KEY = 'mym-campo-lot-lookup:';
 const WORKSPACE_MENU_KEY = 'mym-campo-workspace-menu:';
-const WEB_VERSION = 76;
+const WEB_VERSION = 77;
 const WORKSPACE_PAGES = ['inicio', 'capturar', 'pendientes', 'registros', 'gestionar', 'variacion-vuelo', 'clima-grafica', 'seguimiento-lotes', 'programacion-semanal', 'usuarios', 'exportar-excel', 'actualizacion'];
 const NO_EMAIL_AUTH_DOMAIN = 'users.mym-campo.invalid';
 const ROLE_OPTIONS = ['aereo', 'terrestre', 'supervisor', 'coordinador', 'admin'];
@@ -2433,6 +2433,43 @@ async function waitForReportImages(reportWindow) {
     if (!image.naturalWidth) throw new Error('No se pudo cargar una imagen del reporte. Verifica tu conexión.');
     if (image.decode) await image.decode();
   }));
+}
+function showMalezasReportActions(reportWindow, html, canDownload) {
+  const toolbar = '<div id="malezas-report-actions" style="position:sticky;top:0;z-index:1000;background:#fff;padding:12px;display:flex;gap:12px;align-items:center;box-shadow:0 2px 6px #0003">' +
+    '<button id="malezas-report-close" type="button">Cerrar</button>' +
+    '<button id="malezas-report-download" type="button">Descargar PDF</button>' +
+    '<span id="malezas-report-status" role="status"></span></div>' +
+    '<style>@media print { #malezas-report-actions { display:none !important } }</style>';
+  reportWindow.document.open();
+  reportWindow.document.write(html.replace('<body>', '<body>' + toolbar));
+  reportWindow.document.close();
+  const download = reportWindow.document.getElementById('malezas-report-download');
+  const status = reportWindow.document.getElementById('malezas-report-status');
+  reportWindow.document.getElementById('malezas-report-close').addEventListener('click', () => reportWindow.close());
+  download.addEventListener('click', async () => {
+    download.disabled = true;
+    status.textContent = '';
+    try {
+      if (!canDownload()) throw new Error('Cambió la cuenta o sus permisos; vuelve a generar el reporte.');
+      await waitForReportImages(reportWindow);
+      if (!canDownload()) throw new Error('Cambió la cuenta o sus permisos; vuelve a generar el reporte.');
+      if (nativeApp()) {
+        const plugin = window.Capacitor?.Plugins?.MymNative;
+        if (!plugin || typeof plugin.printReport !== 'function') throw new Error('Actualiza la app para guardar este reporte como PDF.');
+        await plugin.printReport({ html });
+        status.textContent = 'En la ventana de impresión, selecciona Guardar como PDF.';
+      } else {
+        reportWindow.focus();
+        reportWindow.print();
+        status.textContent = 'Selecciona Guardar como PDF en la ventana de impresión.';
+      }
+    } catch (error) {
+      status.textContent = error.message || 'No se pudo preparar el PDF.';
+      console.error('No se pudo preparar el PDF de Malezas.', error);
+    } finally {
+      download.disabled = false;
+    }
+  });
 }
 async function generateMalezasPdf(recordId) {
   const printWindow = window.open('', '_blank');
@@ -6938,13 +6975,9 @@ async function printMalezasSummary() {
     const boundaries = snapshot.boundaries.filter(boundary => userCanAccessZone(boundary.zone));
     const boundaryNote = snapshot.savedAt
       ? 'Límites guardados el ' + offlineSnapshotDate(snapshot) + '; pueden estar desactualizados.' : '';
-    printWindow.document.open();
-    printWindow.document.write(malezasSummaryDocument(report, filters, includePhotos, sourceNote, boundaries, boundaryNote));
-    printWindow.document.close();
-    await waitForReportImages(printWindow);
-    if (!sameOfflineScope(user)) throw new Error('Cambió la cuenta o sus permisos durante la generación del reporte.');
+    const html = malezasSummaryDocument(report, filters, includePhotos, sourceNote, boundaries, boundaryNote);
+    showMalezasReportActions(printWindow, html, () => sameOfflineScope(user) && userCanOpenModule('malezas'));
     printWindow.focus();
-    printWindow.print();
   } catch (error) { printWindow.close(); throw error; }
 }
 function handleMalezasSummaryError(error) {

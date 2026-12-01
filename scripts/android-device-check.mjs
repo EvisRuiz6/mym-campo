@@ -119,5 +119,43 @@ if (mode === 'initial') {
   })`);
   if (persisted.local !== 'preservado' || persisted.record !== 'dato-guardado') throw new Error('Local data was not preserved during update');
   console.log('Signed in-place Android update preserved localStorage and IndexedDB');
+  await evaluate(`window.__pdfTest='pending'; window.Capacitor.Plugins.MymNative.printReport({
+    html: '<!doctype html><html><body><h1>Reporte Malezas</h1><p>Lote 17</p></body></html>'
+  }).then(() => window.__pdfTest='opened').catch(e => window.__pdfTest='error:'+e.message); true`);
+  let printClicked = false;
+  for (let i = 0; i < 30; i++) {
+    await sleep(1000);
+    adb('shell', 'uiautomator', 'dump', '/sdcard/mym-print.xml');
+    const xml = adb('shell', 'cat', '/sdcard/mym-print.xml');
+    const button = xml.match(/<node[^>]*resource-id="com\.android\.printspooler:id\/print_button"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+    if (button) {
+      adb('shell', 'input', 'tap', String((+button[1] + +button[3]) / 2), String((+button[2] + +button[4]) / 2));
+      printClicked = true;
+      break;
+    }
+    if (i === 29) console.log(xml);
+  }
+  if (!printClicked) throw new Error('Android print dialog was not displayed');
+  let saved = false;
+  for (let i = 0; i < 30; i++) {
+    await sleep(1000);
+    adb('shell', 'uiautomator', 'dump', '/sdcard/mym-print.xml');
+    const xml = adb('shell', 'cat', '/sdcard/mym-print.xml');
+    const button = xml.match(/<node[^>]*text="(?:SAVE|Save|GUARDAR|Guardar)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+    if (button) {
+      adb('shell', 'input', 'tap', String((+button[1] + +button[3]) / 2), String((+button[2] + +button[4]) / 2));
+      saved = true;
+      break;
+    }
+    if (i === 29) console.log(xml);
+  }
+  if (!saved) throw new Error('Android PDF save dialog was not displayed');
+  await sleep(5000);
+  const pdf = adb('shell', 'ls', '/sdcard/Download');
+  const pdfName = pdf.split(/\r?\n/).find(name => name.endsWith('.pdf'));
+  if (!pdfName || !adb('shell', 'head', '-c', '4', '/sdcard/Download/' + pdfName).startsWith('%PDF')) {
+    throw new Error('Android did not save a PDF document');
+  }
+  console.log('Android print service saved a PDF document');
 }
 socket.close();

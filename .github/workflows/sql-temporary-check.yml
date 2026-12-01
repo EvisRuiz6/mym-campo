@@ -1,6 +1,8 @@
 name: Temporary isolated SQL validation
 on:
   workflow_dispatch:
+  push:
+    branches: [mejoras-malezas-seguimiento]
 jobs:
   validate:
     runs-on: ubuntu-latest

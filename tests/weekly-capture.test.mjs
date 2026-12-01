@@ -200,7 +200,9 @@ test('serializes the weekly Malezas form independently and retains detail identi
   assert.ok(serializeStart >= 0 && serializeEnd > serializeStart);
   const form = {};
   const list = { dataset: { repeatList: 'malezas_detalle' } };
-  const row = { dataset: {} };
+  const weed = { querySelector: selector => ({ value: selector === '[data-weed-type]' ? 'Pasto' : '60' }) };
+  const composition = { querySelectorAll: () => [weed] };
+  const row = { dataset: {}, querySelector: () => composition };
   const fields = [
     { dataset: { childField: 'FECHA' }, value: '2026-03-01' },
     { dataset: { childField: 'LOTE' }, value: '0000017' },
@@ -235,6 +237,8 @@ test('serializes the weekly Malezas form independently and retains detail identi
   assert.equal(detail.ID, retry.subregistros.malezas_detalle[0].ID);
   assert.equal(detail.ID_NEW, 'capture-id');
   assert.equal(detail['% COBERTURA'], '80');
+  assert.equal(detail.malezas[0].tipo, 'Pasto');
+  assert.equal(detail.malezas[0].porcentaje_cobertura, '60');
   assert.equal(detail.IMAGEN[0].name, 'foto.png');
   assert.equal(ids, 1);
 });

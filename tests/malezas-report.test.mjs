@@ -12,8 +12,8 @@ const escapeHtml = value => String(value).replace(/[&<>"']/g, character => ({
 })[character]);
 const helpers = runInNewContext(
   appSource.slice(helperStart, helperEnd) +
-  '\n({ malezasReportRows, malezasReportMapSvg, malezasReportControlClass, formatVisitMapControlPercent })',
-  { esc: escapeHtml }
+  '\n({ malezasReportRows, malezasReportMapSvg, malezasReportControlClass, malezasCompositionText, satelliteMapUrl, formatVisitMapControlPercent })',
+  { esc: escapeHtml, URLSearchParams }
 );
 const reportStart = appSource.indexOf('function malezasReportDocument(record, boundaries) {');
 const reportEnd = appSource.indexOf('\nasync function waitForReportImages(', reportStart);
@@ -26,6 +26,7 @@ const buildReport = runInNewContext(
     formatDate: value => 'Fecha ' + value,
     formatVisitMapControlPercent: helpers.formatVisitMapControlPercent,
     malezasReportRows: helpers.malezasReportRows,
+    malezasCompositionText: helpers.malezasCompositionText,
     malezasReportControlClass: helpers.malezasReportControlClass,
     malezasReportMapSvg: helpers.malezasReportMapSvg,
     recordDetailTime: value => value || '',
@@ -41,6 +42,7 @@ const summary = runInNewContext(
   {
     esc: escapeHtml,
     malezasReportRows: helpers.malezasReportRows,
+    malezasCompositionText: helpers.malezasCompositionText,
     malezasReportMapSvg: helpers.malezasReportMapSvg,
     flightReportDate: value => /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '',
     formatDate: value => value,
@@ -49,6 +51,25 @@ const summary = runInNewContext(
     recordStatus: record => record.syncStatus === 'pending' ? 'En cola' : 'Pendiente de revisión'
   }
 );
+
+test('describes the weed share relative to coverage and escapes its name', () => {
+  const [row] = helpers.malezasReportRows({
+    datos: { subregistros: { malezas_detalle: [{
+      LOTE: '17', '% CONTROL': '80',
+      malezas: [{ tipo: 'Pasto <alto>', porcentaje_cobertura: '60' }]
+    }] } }
+  });
+  assert.match(helpers.malezasCompositionText(row), /Pasto &lt;alto&gt;: 60% de la cobertura \(12% del lote\)/);
+});
+
+test('requests satellite imagery using the same projected map extent as the polygons', () => {
+  const url = new URL(helpers.satelliteMapUrl(1000, 2000, 20, 10, 2, 1000, 620));
+  assert.equal(url.hostname, 'server.arcgisonline.com');
+  assert.equal(url.searchParams.get('bboxSR'), '32615');
+  assert.equal(url.searchParams.get('imageSR'), '32615');
+  assert.equal(url.searchParams.get('bbox'), '990,1695,1490,2005');
+  assert.equal(url.searchParams.get('size'), '1000,620');
+});
 
 test('builds Malezas report rows with derived coverage and captured images', () => {
   const record = {

@@ -328,8 +328,8 @@ dialog::backdrop { background: #17241c88; }
 .visit-map-swatch.control-high { background: #93bf96; border-color: #3e7048; }
 .visit-map-stage { min-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
 .visit-map-svg { display: block; width: 100%; height: auto; }
-.visit-map-lot { fill: #f4f6f3; stroke: #9aa99e; stroke-width: 1; vector-effect: non-scaling-stroke; cursor: pointer; transition: fill .12s, stroke .12s; }
-.visit-map-lot.is-visited { fill-opacity: .9; }
+.visit-map-lot { fill: #f4f6f3; fill-opacity: .35; stroke: #9aa99e; stroke-width: 1; vector-effect: non-scaling-stroke; cursor: pointer; transition: fill .12s, stroke .12s; }
+.visit-map-lot.is-visited { fill-opacity: .55; }
 .visit-map-lot.control-missing { fill: #b9c9d2; stroke: #657b85; }
 .visit-map-lot.control-low { fill: #de9b91; stroke: #9f493f; }
 .visit-map-lot.control-medium-low { fill: #e8b37d; stroke: #9b672e; }

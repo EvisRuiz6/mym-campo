@@ -1575,6 +1575,45 @@ function updateWeedsCoverage(row) {
   if (!coverageInput) return;
   const coverage = malezasCoveragePercent(controlInput && controlInput.value);
   coverageInput.value = coverage == null ? '' : String(coverage);
+  updateWeedComposition(row);
+}
+function weedCompositionMarkup() {
+  return '<div class="field full weed-composition" data-weed-composition><strong data-weed-question>¿Qué malezas componen la cobertura?</strong>' +
+    '<p class="field-hint">Indica qué porcentaje de la cobertura representa cada tipo. La suma no debe superar el 100%.</p>' +
+    '<div data-weed-list></div><button type="button" class="add-row" data-add-weed>＋ Agregar maleza</button>' +
+    '<p class="field-hint" data-weed-total aria-live="polite"></p></div>';
+}
+function addWeedCompositionRow(row, item) {
+  const list = row.querySelector('[data-weed-list]');
+  if (!list) return;
+  list.insertAdjacentHTML('beforeend', '<div data-weed-row class="field-grid">' +
+    '<label class="field">Tipo de maleza<input type="text" data-weed-type required></label>' +
+    '<label class="field">% de la cobertura<input type="number" min="0" max="100" step="0.01" data-weed-percent required></label>' +
+    '<span class="field-hint" data-weed-lot-percent></span><button type="button" class="remove-row" data-remove-weed>Quitar maleza</button></div>');
+  const added = list.lastElementChild;
+  added.querySelector('[data-weed-type]').value = item && item.tipo || '';
+  added.querySelector('[data-weed-percent]').value = item && item.porcentaje_cobertura != null ? String(item.porcentaje_cobertura) : '';
+  updateWeedComposition(row);
+}
+function updateWeedComposition(row) {
+  const root = row && row.querySelector('[data-weed-composition]');
+  if (!root) return;
+  const control = row.querySelector('[data-child-field="% CONTROL"]');
+  const coverage = malezasCoveragePercent(control && control.value);
+  root.querySelector('[data-weed-question]').textContent = coverage == null
+    ? '¿Qué malezas componen la cobertura?'
+    : '¿Qué malezas componen el ' + coverage + '% de cobertura?';
+  const entries = Array.from(root.querySelectorAll('[data-weed-row]'));
+  if (control) control.setCustomValidity(entries.length && coverage == null ? 'Ingresa el porcentaje de control para calcular la cobertura.' : '');
+  const total = entries.reduce((sum, entry) => sum + (Number(entry.querySelector('[data-weed-percent]').value) || 0), 0);
+  for (const entry of entries) {
+    const input = entry.querySelector('[data-weed-percent]');
+    input.setCustomValidity(total > 100.00000001 ? 'La suma de los porcentajes de maleza no puede superar el 100%.' : '');
+    const percentage = input.value === '' ? null : Number(input.value);
+    entry.querySelector('[data-weed-lot-percent]').textContent = coverage == null || percentage == null || !Number.isFinite(percentage)
+      ? '' : 'Equivale a ' + Number((coverage * percentage / 100).toFixed(2)) + '% del lote.';
+  }
+  root.querySelector('[data-weed-total]').textContent = 'Total de la cobertura: ' + Number(total.toFixed(2)) + '%.';
 }
 function syncWeedsDetailDates(rows, dateValue) {
   for (const row of rows) {
@@ -1652,7 +1691,9 @@ const renderers = {
 function childRowMarkup(key, index, prefix) {
   const fields = childSchemas[key] || [];
   const controls = fields.map(field => fieldMarkup(field, (prefix || '') + 'child-' + slug(key) + '-' + index, false)).join('');
-  return '<div class="child-row"><div class="field-grid">' + controls + '</div><button type="button" class="remove-row" data-remove-child aria-label="Quitar detalle">Quitar detalle</button></div>';
+  return '<div class="child-row"><div class="field-grid">' + controls +
+    (key === 'malezas_detalle' ? weedCompositionMarkup() : '') +
+    '</div><button type="button" class="remove-row" data-remove-child aria-label="Quitar detalle">Quitar detalle</button></div>';
 }
 function addChildRow(key) {
   const list = $('[data-repeat-list="' + key + '"]', $('#form-fields'));
@@ -1896,6 +1937,11 @@ async function serializeForm(form, recordId, previousData, moduleKey) {
         serialized.ID_NEW = recordId;
         const coverage = malezasCoveragePercent(serialized['% CONTROL']);
         serialized['% COBERTURA'] = coverage == null ? '' : String(coverage);
+        const composition = row.querySelector('[data-weed-composition]');
+        if (composition) serialized.malezas = Array.from(composition.querySelectorAll('[data-weed-row]')).map(entry => ({
+          tipo: entry.querySelector('[data-weed-type]').value.trim(),
+          porcentaje_cobertura: entry.querySelector('[data-weed-percent]').value
+        }));
       }
       return serialized;
     }));
@@ -1949,6 +1995,12 @@ function setChildFields(row, values) {
     if (!Object.prototype.hasOwnProperty.call(values, key)) continue;
     setFormValue(input, values[key]);
     setAttachmentHint(input, values[key]);
+  }
+  const list = row.querySelector('[data-weed-list]');
+  if (list) {
+    list.innerHTML = '';
+    if (Array.isArray(values.malezas)) values.malezas.forEach(item => addWeedCompositionRow(row, item));
+    updateWeedComposition(row);
   }
 }
 function populateCaptureForm(record) {
@@ -2282,6 +2334,7 @@ function malezasReportDocument(record, boundaries) {
       controlClass + '">' +
       esc(control) + '</strong></div><div><small>% Cobertura (100 - control)</small><strong>' +
       esc(coverage) + '</strong></div></div>' +
+      (malezasCompositionText(row) ? '<p><strong>Malezas:</strong> ' + malezasCompositionText(row) + '</p>' : '') +
       (row.observations ? '<p class="malezas-report-observations"><strong>Observaciones:</strong> ' +
         esc(row.observations) + '</p>' : '') + images + '</section>';
   }).join('');
@@ -2304,7 +2357,7 @@ function malezasReportDocument(record, boundaries) {
     .malezas-report-map { margin: 0; border: 1px solid #dce5de; padding: 5px; break-inside: avoid; page-break-inside: avoid; }
     .malezas-report-map-svg { display: block; width: 100%; max-height: 112mm; }
     .malezas-map-lot { fill: #f4f6f3; stroke: #9aa99e; stroke-width: 1.2; vector-effect: non-scaling-stroke; }
-    .malezas-map-lot.is-visited { fill-opacity: .9; }
+    .malezas-map-lot.is-visited { fill-opacity: .55; }
     .malezas-map-lot.control-missing { fill: #b9c9d2; stroke: #657b85; }
     .malezas-map-lot.control-low { fill: #de9b91; stroke: #9f493f; }
     .malezas-map-lot.control-medium-low { fill: #e8b37d; stroke: #9b672e; }
@@ -2370,11 +2423,12 @@ async function waitForReportImages(reportWindow) {
   await Promise.all(images.map(async image => {
     if (!image.complete) {
       await new Promise((resolve, reject) => {
-        image.addEventListener('load', resolve, { once: true });
-        image.addEventListener('error', () => reject(new Error('No se pudo cargar una imagen adjunta del reporte.')), { once: true });
+        const timer = setTimeout(() => reject(new Error('No se pudo cargar una imagen del reporte. Verifica tu conexión.')), 20000);
+        image.addEventListener('load', () => { clearTimeout(timer); resolve(); }, { once: true });
+        image.addEventListener('error', () => { clearTimeout(timer); reject(new Error('No se pudo cargar una imagen del reporte. Verifica tu conexión.')); }, { once: true });
       });
     }
-    if (!image.naturalWidth) throw new Error('No se pudo cargar una imagen adjunta del reporte.');
+    if (!image.naturalWidth) throw new Error('No se pudo cargar una imagen del reporte. Verifica tu conexión.');
     if (image.decode) await image.decode();
   }));
 }
@@ -3683,6 +3737,16 @@ function malezasReportImages(value) {
     /^data:image\/[a-z0-9.+-]+;base64,/i.test(image.dataUrl)
   );
 }
+function malezasCompositionText(row) {
+  if (!Array.isArray(row.malezas) || !row.malezas.length) return '';
+  return row.malezas.map(item => {
+    const percent = visitMapControlPercent(item.porcentaje_cobertura);
+    if (!item.tipo || percent == null) return '';
+    const lotPercent = row.coveragePercent == null ? '' :
+      ' (' + Number((row.coveragePercent * percent / 100).toFixed(2)) + '% del lote)';
+    return esc(item.tipo) + ': ' + esc(formatVisitMapControlPercent(percent)) + ' de la cobertura' + lotPercent;
+  }).filter(Boolean).join('; ');
+}
 function malezasReportRows(record) {
   const data = record.datos || {};
   const details = data.subregistros && Array.isArray(data.subregistros.malezas_detalle)
@@ -3699,6 +3763,7 @@ function malezasReportRows(record) {
       labor: String(detail.LABOR || ''),
       controlPercent: visitMapControlPercent(controlValue),
       coveragePercent: malezasCoveragePercent(controlValue),
+      malezas: Array.isArray(detail.malezas) ? detail.malezas : [],
       observations: String(detail.OBSERVACIONES || ''),
       catorcena: String(detail.CATORCENA || ''),
       images: malezasReportImages(detail.IMAGEN)
@@ -3762,6 +3827,7 @@ function malezasSummaryDocument(report, filters, includePhotos, sourceNote, boun
       ' · Control: ' + esc(row.controlPercent == null ? 'Sin dato' : formatVisitMapControlPercent(row.controlPercent)) +
       ' · Cobertura: ' + esc(row.coveragePercent == null ? 'Sin dato' : formatVisitMapControlPercent(row.coveragePercent)) +
       (row.catorcena ? ' · Catorcena: ' + esc(row.catorcena) : '') + '</p>' +
+      (malezasCompositionText(row) ? '<p>Malezas: ' + malezasCompositionText(row) + '</p>' : '') +
       (row.observations ? '<p>Observaciones: ' + esc(row.observations) + '</p>' : '') + photos + '</section>';
   }).join('');
   return '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Malezas-acumulado-' +
@@ -3774,7 +3840,7 @@ function malezasSummaryDocument(report, filters, includePhotos, sourceNote, boun
     '.photos img{width:100%;height:62mm;object-fit:contain}.photos figcaption{overflow-wrap:anywhere}' +
     '.malezas-report-map{margin:0;border:1px solid #dce5de;padding:5px;break-inside:avoid}' +
     '.malezas-report-map-svg{display:block;width:100%;max-height:112mm}' +
-    '.malezas-map-lot{stroke-width:1.2;vector-effect:non-scaling-stroke}' +
+    '.malezas-map-lot{stroke-width:1.2;fill-opacity:.55;vector-effect:non-scaling-stroke}' +
     '.malezas-map-lot.control-missing{fill:#b9c9d2;stroke:#657b85}' +
     '.malezas-map-lot.control-low{fill:#de9b91;stroke:#9f493f}' +
     '.malezas-map-lot.control-medium-low{fill:#e8b37d;stroke:#9b672e}' +
@@ -3893,6 +3959,21 @@ function visitMapRings(boundary) {
   }
   return rings;
 }
+function satelliteMapUrl(minX, maxY, offsetX, offsetY, scale, width, height) {
+  const left = minX - offsetX / scale;
+  const top = maxY + offsetY / scale;
+  const params = new URLSearchParams({
+    bbox: [left, top - height / scale, left + width / scale, top].join(','),
+    bboxSR: '32615', imageSR: '32615', size: width + ',' + height, format: 'png', f: 'image'
+  });
+  return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?' + params;
+}
+function satelliteMapMarkup(url, svg) {
+  return '<div class="satellite-map" style="position:relative">' +
+    '<img data-satellite-image alt="Imagen satelital" src="' + esc(url) +
+    '" style="position:absolute;inset:0;width:100%;height:100%">' + svg + '</div>' +
+    '<small>Imágenes: Esri, Vantor, Earthstar Geographics y la comunidad GIS. Requiere conexión a internet.</small>';
+}
 function malezasReportMapSvg(boundaries, rows) {
   const latestByLot = new Map();
   for (const row of rows) {
@@ -3966,8 +4047,9 @@ function malezasReportMapSvg(boundaries, rows) {
       labelPoint[1].toFixed(1) + '">' + esc(lot.lot_code) + '</text>';
   }).join('');
   return {
-    markup: '<svg class="malezas-report-map-svg" viewBox="0 0 ' + width + ' ' + height +
-      '" role="img" aria-label="Mapa de lotes muestreados, coloreados por porcentaje de control">' + shapes + '</svg>',
+    markup: satelliteMapMarkup(satelliteMapUrl(minX, maxY, offsetX, offsetY, scale, width, height),
+      '<svg class="malezas-report-map-svg" style="position:relative" viewBox="0 0 ' + width + ' ' + height +
+      '" role="img" aria-label="Mapa de lotes muestreados, coloreados por porcentaje de control">' + shapes + '</svg>'),
     lotCodes
   };
 }
@@ -4064,8 +4146,9 @@ function renderVisitMap(boundaries, visits) {
     totalVisits + (totalVisits === 1 ? ' visita registrada' : ' visitas registradas') +
     ' · ' + lotsWithControl + ' con % de control';
   detail.textContent = 'Selecciona un lote para consultar su último porcentaje de control.';
-  stage.innerHTML = '<svg class="visit-map-svg" viewBox="0 0 ' + width + ' ' + height +
-    '" role="group" aria-label="Límites de lotes; el color indica el último porcentaje de control registrado">' + paths + '</svg>';
+  stage.innerHTML = satelliteMapMarkup(satelliteMapUrl(minX, maxY, offsetX, offsetY, scale, width, height),
+    '<svg class="visit-map-svg" style="position:relative" viewBox="0 0 ' + width + ' ' + height +
+    '" role="group" aria-label="Límites de lotes; el color indica el último porcentaje de control registrado">' + paths + '</svg>');
   legend.hidden = false;
   const notices = [];
   if (skipped) notices.push(skipped + ' geometrías inválidas o fuera de zona se omitieron.');
@@ -4073,6 +4156,9 @@ function renderVisitMap(boundaries, visits) {
   if (pendingVisits) notices.push(pendingVisits + ' visita(s) mostradas están pendientes de sincronización o revisión.');
   $('#visit-map-status').textContent = (notices.length ? notices.join(' ') + ' ' : '') +
     'El color representa el % CONTROL del muestreo más reciente.';
+  stage.querySelector('[data-satellite-image]').addEventListener('error', () => {
+    $('#visit-map-status').textContent += ' No se pudo cargar la imagen satelital; revisa tu conexión.';
+  }, { once: true });
 }
 async function loadVisitMapBoundaries() {
   const boundaries = [];
@@ -4804,7 +4890,7 @@ function renderLotFollowup() {
       '<td>' + esc(nextVisit) + '</td>' +
       '<td><span class="lot-followup-status-pill is-' + esc(summary.statusKey) + '">' + esc(summary.statusLabel) + '</span>' +
       (summary.pendingCount ? '<small class="followup-pending-note">' + summary.pendingCount + ' pendiente(s)</small>' : '') + '</td>' +
-      '<td>' + (isActiveAdmin() ? '<div class="lot-followup-actions"><button class="record-view-button" type="button" data-lot-followup-edit="' + esc(lotCode) + '">Editar</button></div>' : 'Solo lectura') + '</td>' +
+      '<td>' + (isActiveAdmin() ? '<div class="lot-followup-actions"><button class="record-view-button" type="button" data-lot-followup-edit="' + esc(lotCode) + '">Editar</button><button class="record-delete-button" type="button" data-lot-followup-delete="' + esc(lotCode) + '">Eliminar</button></div>' : 'Solo lectura') + '</td>' +
       '</tr>';
   });
   $('#lot-followup-rows').innerHTML = rows.length
@@ -5438,6 +5524,17 @@ function editLotFollowup(lotCode) {
   updateLotFollowupFarm();
   setLotFollowupStatus('', '');
   $('#lot-followup-form-title').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+async function deleteLotFollowup(lotCode) {
+  if (!isActiveAdmin()) throw new Error('Solo un administrador activo puede eliminar el seguimiento.');
+  if (!state.configured || !navigator.onLine) throw new Error('Conéctate a internet para eliminar el seguimiento.');
+  if (!state.lotFollowupPlans.some(plan => plan.lot_code === lotCode)) throw new Error('El plan ya no está disponible. Actualiza el seguimiento.');
+  if (!window.confirm('¿Eliminar el lote ' + lotCode + ' del seguimiento? Se borrarán su plan y todas sus visitas registradas en el espacio compartido. El lote permanecerá en el catálogo y se conservarán las visitas de otros lotes. Las capturas pendientes de otros dispositivos no se borrarán automáticamente. Esta acción no se puede deshacer.')) return;
+  await cloudRequest('rpc/delete_lot_followup', { method: 'POST', body: { p_lot_code: lotCode } });
+  if (state.editingLotFollowup === lotCode) resetLotFollowupForm();
+  await loadLotFollowup();
+  setLotFollowupStatus('Lote eliminado del seguimiento. Las copias locales se actualizarán al sincronizar.', 'success');
+  toast('Seguimiento y visitas compartidas eliminados.');
 }
 async function saveLotFollowup(event) {
   event.preventDefault();
@@ -6217,6 +6314,13 @@ document.addEventListener('click', event => {
   }
   const lotFollowupEditButton = event.target.closest('[data-lot-followup-edit]');
   if (lotFollowupEditButton) { editLotFollowup(lotFollowupEditButton.dataset.lotFollowupEdit); return; }
+  const lotFollowupDeleteButton = event.target.closest('[data-lot-followup-delete]');
+  if (lotFollowupDeleteButton) {
+    lotFollowupDeleteButton.disabled = true;
+    deleteLotFollowup(lotFollowupDeleteButton.dataset.lotFollowupDelete).catch(handleLotFollowupError)
+      .finally(() => { lotFollowupDeleteButton.disabled = false; });
+    return;
+  }
   if (event.target.closest('#lot-followup-add-date')) { addLotFollowupDateInput(''); return; }
   const removeLotFollowupDateButton = event.target.closest('[data-remove-lot-followup-date]');
   if (removeLotFollowupDateButton) {
@@ -6239,6 +6343,20 @@ document.addEventListener('click', event => {
   const memberDeleteButton = event.target.closest('[data-member-delete]');
   if (memberDeleteButton) {
     deleteMember(memberDeleteButton).catch(handleCloudError);
+    return;
+  }
+  const addWeed = event.target.closest('[data-add-weed]');
+  if (addWeed) {
+    addWeedCompositionRow(addWeed.closest('.child-row'));
+    if (addWeed.closest('#weekly-capture-form')) queueWeeklyCaptureDraft();
+    return;
+  }
+  const removeWeed = event.target.closest('[data-remove-weed]');
+  if (removeWeed) {
+    const row = removeWeed.closest('.child-row');
+    removeWeed.closest('[data-weed-row]').remove();
+    updateWeedComposition(row);
+    if (row.closest('#weekly-capture-form')) queueWeeklyCaptureDraft();
     return;
   }
   const childAdd = event.target.closest('[data-add-child]');
@@ -6305,7 +6423,10 @@ $('#capture-form').addEventListener('input', event => {
   if (state.currentModule === 'vuelos' && ['labor', 'litros', 'area_ha'].includes(event.target.name)) {
     updateFlightMetricsReadouts();
   }
-  if (state.currentModule === 'malezas') updateWeedsDatesForInput(event.target);
+  if (state.currentModule === 'malezas') {
+    updateWeedsDatesForInput(event.target);
+    if (event.target.matches('[data-weed-percent]')) updateWeedComposition(event.target.closest('.child-row'));
+  }
   if (WORK_CONTEXT_MODULES.includes(state.currentModule)) saveWorkContextDraft(state.currentModule, false);
 });
 $('#capture-form').addEventListener('change', event => {
@@ -6949,6 +7070,7 @@ $('#lot-weekly-program-list').addEventListener('click', event => {
 });
 $('#weekly-capture-form').addEventListener('input', event => {
   updateWeedsDatesForInput(event.target, $('#weekly-capture-fields'));
+  if (event.target.matches('[data-weed-percent]')) updateWeedComposition(event.target.closest('.child-row'));
   queueWeeklyCaptureDraft();
 });
 $('#weekly-capture-form').addEventListener('change', event => {

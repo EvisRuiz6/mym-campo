@@ -91,6 +91,18 @@ jobs:
         if: inputs.mode == 'validate'
         working-directory: android
         run: ./gradlew --no-daemon assembleDebug
+      - name: Verificar APK firmado
+        if: inputs.mode == 'release'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          apk="android/app/build/outputs/apk/release/app-release.apk"
+          "$tools/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/apk-signature.txt"
+          cat "$RUNNER_TEMP/apk-signature.txt"
+          grep -qi 'a917d6a4fe6324c826177499a0bca695c35a3639991efc06bdbef05f7799896ad' "$RUNNER_TEMP/apk-signature.txt"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-package.txt"
+          grep -F "package: name='com.evisruiz.mymcampo' versionCode='$ANDROID_VERSION_CODE'" "$RUNNER_TEMP/apk-package.txt"
       - name: Probar Android en emulador
         if: inputs.device_test
         timeout-minutes: 20

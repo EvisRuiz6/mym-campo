@@ -120,9 +120,9 @@ Si falla la conexión de red, las gráficas de clima y vuelos usan las capturas 
 
 ## Mapa de lotes muestreados
 
-El botón **Mapa de muestreos** aparece para supervisores y administradores en **Registros**. Muestra los límites UTM 15N; los lotes sin muestreo aparecen en gris y los visitados se colorean por el % CONTROL del muestreo más reciente (menos de 25%, 25 a menos de 50%, 50 a menos de 75% y 75-100%). Al seleccionar un lote se consultan su último porcentaje, fecha, número de visitas y responsables; los muestreos sin porcentaje se identifican aparte. El mapa es vectorial, sin mapa base externo. Las geometrías no se publican en GitHub Pages: la aplicación las consulta desde `field_lot_boundaries`, cuyas políticas RLS aplican las zonas autorizadas.
+El botón **Mapa de muestreos** aparece para supervisores y administradores en **Registros**. Muestra los límites UTM 15N; los lotes sin muestreo aparecen en gris y los visitados se colorean por el % CONTROL del muestreo más reciente (menos de 25%, 25 a menos de 50%, 50 a menos de 75% y 75-100%). Al seleccionar un lote se consultan su último porcentaje, fecha, número de visitas y responsables; los muestreos sin porcentaje se identifican aparte. El fondo satelital de Esri World Imagery requiere internet y envía al proveedor la extensión geográfica mostrada, no los datos de las capturas. Las geometrías no se publican en GitHub Pages: la aplicación las consulta desde `field_lot_boundaries`, cuyas políticas RLS aplican las zonas autorizadas.
 
-Al abrir el mapa con conexión se guarda una copia de sus límites autorizados para el mapa y el PDF de Malezas sin conexión. La copia se identifica por cuenta, perfil y zonas, e indica su fecha cuando se utiliza. Es necesario haberla descargado previamente en ese dispositivo.
+Al abrir el mapa con conexión se guarda una copia de sus límites autorizados. La copia se identifica por cuenta, perfil y zonas, e indica su fecha cuando se utiliza. Sin conexión se pueden consultar los límites guardados, pero no se descarga la imagen satelital y no se genera el PDF con mapa hasta recuperar conexión.
 
 ## Gestión de capturas
 
@@ -131,6 +131,10 @@ El apartado **Administrar capturas** permite abrir una captura con su formulario
 ## Seguimiento de lotes
 
 La pantalla **Seguimiento de lotes** está disponible solo para administradores, quienes pueden crear, editar o importar los planes. Los supervisores conservan **Visitas semanales** y los datos de planificación necesarios para esa pantalla, limitados a sus zonas autorizadas. Se guarda un plan vigente por lote con fecha de siembra/corte, finca, estado, responsable, una `VISITA 0` opcional y fechas `VISITA 1`, `VISITA 2`, etc. El máximo es cinco visitas en total, incluida la visita 0. Se puede ingresar manualmente o importar la primera hoja de un archivo `.xlsx`; las fechas seriales de Excel se convierten a fechas ISO. Al importar un lote existente, se pide confirmación y se reemplaza su plan vigente. Si el archivo no incluye la columna `VISITA 0`, se conserva la fecha existente del mismo ciclo; si incluye la columna vacía, se elimina.
+
+Con la migración `20261201000000_delete_lot_followup.sql`, un administrador puede eliminar un lote del seguimiento tras confirmar: se borran el plan y sus visitas compartidas, pero se conserva el catálogo de lotes y los detalles de otros lotes en capturas compartidas. Las copias locales se actualizan al sincronizar; las capturas todavía pendientes en otros dispositivos no se borran remotamente y deben revisarse.
+
+En cada detalle de Malezas se pueden agregar tipos y su porcentaje de la cobertura total. La suma no puede superar el 100%; la aplicación también muestra su equivalencia sobre el lote y la incluye en los reportes.
 
 El seguimiento cuenta cada captura guardada de Malezas que incluya el lote y cuya fecha sea igual o posterior a la fecha del ciclo. Una captura que contenga varias líneas del mismo lote cuenta una sola vez. Las visitas pendientes y atrasadas se comparan con las fechas programadas; **Cumplido** solo aparece cuando el total registrado alcanza la cantidad programada (y existe por lo menos una visita requerida). Un nuevo ciclo reemplaza el plan actual; no se conserva historial de ciclos.
 

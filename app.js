@@ -5,7 +5,7 @@ const PROFILE_KEY = 'mym-campo-auth-profile';
 const INVITE_PENDING_KEY = 'mym-campo-invite-pending';
 const LOT_LOOKUP_CACHE_KEY = 'mym-campo-lot-lookup:';
 const WORKSPACE_MENU_KEY = 'mym-campo-workspace-menu:';
-const WEB_VERSION = 75;
+const WEB_VERSION = 76;
 const WORKSPACE_PAGES = ['inicio', 'capturar', 'pendientes', 'registros', 'gestionar', 'variacion-vuelo', 'clima-grafica', 'seguimiento-lotes', 'programacion-semanal', 'usuarios', 'exportar-excel', 'actualizacion'];
 const NO_EMAIL_AUTH_DOMAIN = 'users.mym-campo.invalid';
 const ROLE_OPTIONS = ['aereo', 'terrestre', 'supervisor', 'coordinador', 'admin'];
@@ -3737,15 +3737,18 @@ function malezasReportImages(value) {
     /^data:image\/[a-z0-9.+-]+;base64,/i.test(image.dataUrl)
   );
 }
-function malezasCompositionText(row) {
-  if (!Array.isArray(row.malezas) || !row.malezas.length) return '';
+function malezasCompositionItems(row) {
+  if (!Array.isArray(row.malezas) || !row.malezas.length) return [];
   return row.malezas.map(item => {
     const percent = visitMapControlPercent(item.porcentaje_cobertura);
     if (!item.tipo || percent == null) return '';
     const lotPercent = row.coveragePercent == null ? '' :
       ' (' + Number((row.coveragePercent * percent / 100).toFixed(2)) + '% del lote)';
-    return esc(item.tipo) + ': ' + esc(formatVisitMapControlPercent(percent)) + ' de la cobertura' + lotPercent;
-  }).filter(Boolean).join('; ');
+    return item.tipo + ': ' + formatVisitMapControlPercent(percent) + ' de la cobertura' + lotPercent;
+  }).filter(Boolean);
+}
+function malezasCompositionText(row) {
+  return malezasCompositionItems(row).map(esc).join('; ');
 }
 function malezasReportRows(record) {
   const data = record.datos || {};
@@ -3900,7 +3903,8 @@ function visitStatsByLot(records) {
       const code = normalizeVisitMapLotCode(detail.LOTE == null ? detail.lote : detail.LOTE);
       if (!code) continue;
       const date = String(detail.FECHA || data.FECHA || data.fecha || record.createdAt || '');
-      const sample = { date, controlPercent: visitMapControlPercent(detail['% CONTROL']) };
+      const sample = { date, controlPercent: visitMapControlPercent(detail['% CONTROL']),
+        malezas: Array.isArray(detail.malezas) ? detail.malezas : [] };
       const previous = recordLots.get(code);
       if (!previous || date >= previous.date) recordLots.set(code, sample);
     }
@@ -3909,7 +3913,8 @@ function visitStatsByLot(records) {
       if (code) {
         recordLots.set(code, {
           date: String(data.FECHA || data.fecha || record.createdAt || ''),
-          controlPercent: visitMapControlPercent(data['% CONTROL'])
+          controlPercent: visitMapControlPercent(data['% CONTROL']),
+          malezas: Array.isArray(data.malezas) ? data.malezas : []
         });
       }
     }
@@ -3930,6 +3935,7 @@ function visitStatsByLot(records) {
       if (!lotStats.latestSampleDate || sample.date >= lotStats.latestSampleDate) {
         lotStats.latestSampleDate = sample.date;
         lotStats.latestControlPercent = sample.controlPercent;
+        lotStats.latestMalezas = sample.malezas;
       }
       const owner = String(record.ownerName || data.RESPONSABLE || data.responsable || '').trim();
       if (owner) lotStats.owners.add(owner);
@@ -4041,8 +4047,10 @@ function malezasReportMapSvg(boundaries, rows) {
     const center = outerRing.reduce((sum, point) => [sum[0] + point[0], sum[1] + point[1]], [0, 0])
       .map(value => value / Math.max(outerRing.length, 1));
     const labelPoint = project(center);
+    const composition = malezasCompositionItems(lot.sample);
     return '<path class="malezas-map-lot' + className + '" d="' + path + '" fill-rule="evenodd"><title>' +
-      esc('Lote ' + lot.lot_code + (lot.finca ? ' · ' + lot.finca : '') + ' · ' + control) +
+      esc('Lote ' + lot.lot_code + (lot.finca ? ' · ' + lot.finca : '') + ' · ' + control +
+        (composition.length ? ' · Malezas: ' + composition.join('; ') : '')) +
       '</title></path><text class="malezas-map-label" x="' + labelPoint[0].toFixed(1) + '" y="' +
       labelPoint[1].toFixed(1) + '">' + esc(lot.lot_code) + '</text>';
   }).join('');
@@ -4212,6 +4220,11 @@ function selectVisitMapLot(lotCode) {
     details.push('Control de maleza: ' + (stats.latestControlPercent == null
       ? 'Sin dato'
       : formatVisitMapControlPercent(stats.latestControlPercent)));
+    if (stats.latestControlPercent != null) {
+      details.push('Cobertura: ' + formatVisitMapControlPercent(100 - stats.latestControlPercent));
+      const composition = malezasCompositionItems({ malezas: stats.latestMalezas, coveragePercent: 100 - stats.latestControlPercent });
+      if (composition.length) details.push('Malezas: ' + composition.join('; '));
+    }
     if (stats.owners.size) details.push('Responsables: ' + [...stats.owners].sort((a, b) => a.localeCompare(b, 'es')).join(', '));
   } else {
     details.push('Sin visitas registradas');

@@ -6,6 +6,7 @@ declare
   lot_a text := 'test_' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 18);
   lot_b text := 'test_' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 18);
   single_id uuid := gen_random_uuid();
+  linked_id uuid := gen_random_uuid();
   shared_id uuid := gen_random_uuid();
   unrelated_id uuid := gen_random_uuid();
   v_program_id uuid := gen_random_uuid();
@@ -22,8 +23,8 @@ begin
   perform set_config('request.jwt.claim.sub', admin_id::text, true);
   insert into public.field_lots(lot_code, zone, finca) values
     (lot_a, zone_name, 'Finca prueba'), (lot_b, zone_name, 'Finca prueba');
-  insert into public.lot_visit_plans(lot_code, cycle_date) values
-    (lot_a, '2026-01-01'), (lot_b, '2026-01-01');
+  insert into public.lot_visit_plans(lot_code, cycle_date, visit_dates) values
+    (lot_a, '2026-01-01', array['2026-01-04'::date]), (lot_b, '2026-01-01', array[]::date[]);
   insert into public.field_records(id, owner_id, tipo, schema_version, datos) values
     (single_id, admin_id, 'malezas', 5,
       jsonb_build_object('LOTE', lot_a, 'FECHA', '2026-01-02')),
@@ -33,6 +34,10 @@ begin
           jsonb_build_object('LOTE', lot_a, 'FECHA', '2026-01-03'),
           jsonb_build_object('LOTE', lot_b, 'FECHA', '2026-01-03'))))),
     (unrelated_id, admin_id, 'vuelos', 5, jsonb_build_object('LOTE', lot_a));
+  perform public.save_lot_visit_capture(linked_id, lot_a, '2026-01-01', 1, '2026-01-04',
+    jsonb_build_object('ID', linked_id::text, 'FECHA', '2026-01-04', 'ZONA', zone_name,
+      'subregistros', jsonb_build_object('malezas_detalle', jsonb_build_array(
+        jsonb_build_object('ID_NEW', linked_id::text, 'LOTE', lot_a, 'FECHA', '2026-01-04', 'LABOR', 'Soca')))));
   insert into public.lot_weekly_visit_programs(id, farm, week_start, scheduled_date)
   values (v_program_id, 'Finca prueba ' || username, '2026-01-05', '2026-01-05');
   insert into public.lot_weekly_visit_program_lots(program_id, lot_code, reference_date)
@@ -49,6 +54,8 @@ begin
   if not exists (select 1 from public.field_lots where lot_code = lot_a)
     or exists (select 1 from public.lot_visit_plans where lot_code = lot_a)
     or exists (select 1 from public.field_records where id = single_id)
+    or exists (select 1 from public.field_records where id = linked_id)
+    or exists (select 1 from public.lot_visit_capture_links where record_id = linked_id)
     or not exists (select 1 from public.field_records where id = unrelated_id) then
     raise exception 'Lot catalog, plan, visit or unrelated capture was handled incorrectly';
   end if;

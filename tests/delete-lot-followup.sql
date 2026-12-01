@@ -24,7 +24,7 @@ begin
   insert into public.field_lots(lot_code, zone, finca) values
     (lot_a, zone_name, 'Finca prueba'), (lot_b, zone_name, 'Finca prueba');
   insert into public.lot_visit_plans(lot_code, cycle_date, visit_dates) values
-    (lot_a, '2026-01-01', array['2026-01-04'::date]), (lot_b, '2026-01-01', array[]::date[]);
+    (lot_a, '2026-01-01', array['2026-01-02'::date, '2026-01-03'::date, '2026-01-04'::date]), (lot_b, '2026-01-01', array[]::date[]);
   insert into public.field_records(id, owner_id, tipo, schema_version, datos) values
     (single_id, admin_id, 'malezas', 5,
       jsonb_build_object('LOTE', lot_a, 'FECHA', '2026-01-02')),
@@ -34,8 +34,8 @@ begin
           jsonb_build_object('LOTE', lot_a, 'FECHA', '2026-01-03'),
           jsonb_build_object('LOTE', lot_b, 'FECHA', '2026-01-03'))))),
     (unrelated_id, admin_id, 'vuelos', 5, jsonb_build_object('LOTE', lot_a));
-  perform public.save_lot_visit_capture(linked_id, lot_a, '2026-01-01', 1, '2026-01-04',
-    jsonb_build_object('ID', linked_id::text, 'FECHA', '2026-01-04', 'ZONA', zone_name,
+  perform public.save_lot_visit_capture(linked_id, lot_a, '2026-01-01', 3, '2026-01-04',
+    jsonb_build_object('ID', linked_id::text, 'FECHA', '2026-01-04', 'FINCA', 'Finca prueba', 'ZONA', zone_name,
       'subregistros', jsonb_build_object('malezas_detalle', jsonb_build_array(
         jsonb_build_object('ID_NEW', linked_id::text, 'LOTE', lot_a, 'FECHA', '2026-01-04', 'LABOR', 'Soca')))));
   insert into public.lot_weekly_visit_programs(id, farm, week_start, scheduled_date)

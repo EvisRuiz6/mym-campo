@@ -100,7 +100,7 @@ jobs:
           apk="android/app/build/outputs/apk/release/app-release.apk"
           "$tools/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/apk-signature.txt"
           cat "$RUNNER_TEMP/apk-signature.txt"
-          grep -qi 'a917d6a4fe6324c826177499a0bca695c35a3639991efc06bdbef05f7799896ad' "$RUNNER_TEMP/apk-signature.txt"
+          grep -qi 'a917d6a4fe6324c826177499a0bca695c35a3639991efc06bdbe05f7799896ad' "$RUNNER_TEMP/apk-signature.txt"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-package.txt"
           grep -F "package: name='com.evisruiz.mymcampo' versionCode='$ANDROID_VERSION_CODE'" "$RUNNER_TEMP/apk-package.txt"
       - name: Probar Android en emulador

@@ -7,7 +7,7 @@
   <meta name="description" content="Captura de labores aéreas y terrestres para MyM Data">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="app.css?v=32">
+  <link rel="stylesheet" href="app.css?v=33">
   <title>MyM Campo</title>
 </head>
 <body>
@@ -473,12 +473,21 @@
         <form method="dialog" class="dialog-actions"><button class="secondary-button" type="submit">Cerrar</button></form>
       </div>
     </dialog>
+    <dialog id="malezas-report-preview" class="malezas-report-preview" aria-labelledby="malezas-preview-title">
+      <div class="malezas-preview-toolbar">
+        <h2 id="malezas-preview-title">Resumen de Malezas</h2>
+        <form method="dialog"><button id="malezas-report-close" class="secondary-button" type="submit">Cerrar</button></form>
+        <button id="malezas-report-download" class="primary-button" type="button" disabled>Descargar PDF</button>
+      </div>
+      <p id="malezas-report-status" class="field-hint" role="status" aria-live="polite"></p>
+      <div id="malezas-report-frame"></div>
+    </dialog>
     <nav class="mobile-nav" aria-label="Navegación móvil"><button data-page="inicio" class="active"><span aria-hidden="true">⌂</span>Inicio</button><button data-page="capturar"><span aria-hidden="true">＋</span>Capturar</button><button data-page="pendientes"><span aria-hidden="true">◷</span>Pendientes</button><button data-page="registros"><span aria-hidden="true">▤</span>Registros</button><button id="mobile-menu-toggle" type="button" aria-controls="workspace-menu" aria-expanded="false"><span aria-hidden="true">☰</span>Menú</button></nav>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </div>
   <script src="config.js"></script>
   <script src="vendor/exceljs-4.4.0.min.js"></script>
   <script src="excel-export.js?v=3"></script>
-  <script src="app.js?v=77"></script>
+  <script src="app.js?v=78"></script>
 </body>
 </html>

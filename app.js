@@ -5,7 +5,7 @@ const PROFILE_KEY = 'mym-campo-auth-profile';
 const INVITE_PENDING_KEY = 'mym-campo-invite-pending';
 const LOT_LOOKUP_CACHE_KEY = 'mym-campo-lot-lookup:';
 const WORKSPACE_MENU_KEY = 'mym-campo-workspace-menu:';
-const WEB_VERSION = 77;
+const WEB_VERSION = 78;
 const WORKSPACE_PAGES = ['inicio', 'capturar', 'pendientes', 'registros', 'gestionar', 'variacion-vuelo', 'clima-grafica', 'seguimiento-lotes', 'programacion-semanal', 'usuarios', 'exportar-excel', 'actualizacion'];
 const NO_EMAIL_AUTH_DOMAIN = 'users.mym-campo.invalid';
 const ROLE_OPTIONS = ['aereo', 'terrestre', 'supervisor', 'coordinador', 'admin'];
@@ -111,7 +111,6 @@ const childSchemas = {
     { label: 'LABOR', key: 'LABOR', type: 'select', required: true, options: ['Plantilla', 'Soca'] },
     { label: '% CONTROL', key: '% CONTROL', type: 'number', step: '0.01', min: '0', max: '100' },
     { label: '% COBERTURA', key: '% COBERTURA', type: 'number', step: '0.01', min: '0', max: '100', readonly: true, hint: 'Se calcula automáticamente como 100 menos el % CONTROL.' },
-    { label: 'IMÁGENES', key: 'IMAGEN', type: 'file', accept: 'image/*', multiple: true, hint: 'Puedes seleccionar una o varias imágenes para este lote.', full: true },
     { label: 'CATORCENA', key: 'CATORCENA', type: 'number', step: '1', readonly: true, hint: 'Se calcula automáticamente según la fecha del detalle.' },
     { label: 'OBSERVACIONES', key: 'OBSERVACIONES', type: 'textarea', full: true }
   ],
@@ -1211,7 +1210,7 @@ function weedsFields(prefix) {
     fieldMarkup({ label: 'ZONA', name: 'ZONA', placeholder: 'Se completa al seleccionar la finca', locationTarget: 'zona', farmZoneTarget: true }, prefix + 'weeds-zone', true) +
     fieldMarkup({ label: 'FINCA', name: 'FINCA', type: 'select', locationTarget: 'finca', farmSelector: true, options: farmOptions }, prefix + 'weeds-farm', true) +
     '<div class="field full"><div class="field-hint" data-farm-zone-status role="status">Selecciona una finca para completar la zona.</div></div><div class="field full"><div class="field-hint" data-lot-location-status role="status">Ingresa un lote para completar finca y zona.</div></div></div></section><section class="form-section"><h2>Datos Malezas por lote</h2><p class="field-hint">Puedes agregar un detalle por cada lote visitado. Los registros quedan vinculados a esta visita en la captura local.</p>' +
-    repeatSection('malezas_detalle', 'Detalle de malezas', 'Agregar lote', 'Incluye lote, labor (Plantilla o Soca), porcentajes de control y cobertura, imágenes, catorcena automática y observaciones.') + '</section>';
+    repeatSection('malezas_detalle', 'Detalle de malezas', 'Agregar lote', 'Incluye lote, labor (Plantilla o Soca), porcentajes de control y cobertura, catorcena automática y observaciones.') + '</section>';
 }
 function eppFields() {
   return commonFields() + '<section class="form-section"><h2>Labor y asistencia</h2><div class="field-grid">' +
@@ -1579,17 +1578,17 @@ function updateWeedsCoverage(row) {
 }
 function weedCompositionMarkup() {
   return '<div class="field full weed-composition" data-weed-composition><strong data-weed-question>¿Qué malezas componen la cobertura?</strong>' +
-    '<p class="field-hint">Indica qué porcentaje de la cobertura representa cada tipo. La suma no debe superar el 100%.</p>' +
+    '<p class="field-hint">Agrega cada tipo y el porcentaje que representa dentro de la cobertura. La suma no debe superar el 100%.</p>' +
     '<div data-weed-list></div><button type="button" class="add-row" data-add-weed>＋ Agregar maleza</button>' +
     '<p class="field-hint" data-weed-total aria-live="polite"></p></div>';
 }
 function addWeedCompositionRow(row, item) {
   const list = row.querySelector('[data-weed-list]');
   if (!list) return;
-  list.insertAdjacentHTML('beforeend', '<div data-weed-row class="field-grid">' +
-    '<label class="field">Tipo de maleza<input type="text" data-weed-type required></label>' +
-    '<label class="field">% de la cobertura<input type="number" min="0" max="100" step="0.01" data-weed-percent required></label>' +
-    '<span class="field-hint" data-weed-lot-percent></span><button type="button" class="remove-row" data-remove-weed>Quitar maleza</button></div>');
+  list.insertAdjacentHTML('beforeend', '<div data-weed-row class="weed-entry">' +
+    '<label class="field"><span class="field-label">Tipo de maleza</span><input class="text-input" type="text" placeholder="Ej. zacate" data-weed-type required></label>' +
+    '<label class="field"><span class="field-label">% de la cobertura</span><input class="text-input" type="number" inputmode="decimal" min="0" max="100" step="0.01" placeholder="Ej. 60" data-weed-percent required></label>' +
+    '<span class="field-hint weed-entry-equivalent" data-weed-lot-percent aria-live="polite"></span><button type="button" class="remove-row weed-entry-remove" data-remove-weed>Quitar maleza</button></div>');
   const added = list.lastElementChild;
   added.querySelector('[data-weed-type]').value = item && item.tipo || '';
   added.querySelector('[data-weed-percent]').value = item && item.porcentaje_cobertura != null ? String(item.porcentaje_cobertura) : '';
@@ -1935,6 +1934,8 @@ async function serializeForm(form, recordId, previousData, moduleKey) {
         ];
       })));
       if (key === 'malezas_detalle') {
+        if (oldRow && Object.prototype.hasOwnProperty.call(oldRow, 'IMAGEN') &&
+            !Object.prototype.hasOwnProperty.call(serialized, 'IMAGEN')) serialized.IMAGEN = oldRow.IMAGEN;
         serialized.ID = oldRow && oldRow.ID || row.dataset.generatedId || (row.dataset.generatedId = crypto.randomUUID());
         serialized.ID_NEW = recordId;
         const coverage = malezasCoveragePercent(serialized['% CONTROL']);
@@ -2434,24 +2435,35 @@ async function waitForReportImages(reportWindow) {
     if (image.decode) await image.decode();
   }));
 }
-function showMalezasReportActions(reportWindow, html, canDownload) {
-  const toolbar = '<div id="malezas-report-actions" style="position:sticky;top:0;z-index:1000;background:#fff;padding:12px;display:flex;gap:12px;align-items:center;box-shadow:0 2px 6px #0003">' +
-    '<button id="malezas-report-close" type="button">Cerrar</button>' +
-    '<button id="malezas-report-download" type="button">Descargar PDF</button>' +
-    '<span id="malezas-report-status" role="status"></span></div>' +
-    '<style>@media print { #malezas-report-actions { display:none !important } }</style>';
-  reportWindow.document.open();
-  reportWindow.document.write(html.replace('<body>', '<body>' + toolbar));
-  reportWindow.document.close();
-  const download = reportWindow.document.getElementById('malezas-report-download');
-  const status = reportWindow.document.getElementById('malezas-report-status');
-  reportWindow.document.getElementById('malezas-report-close').addEventListener('click', () => reportWindow.close());
-  download.addEventListener('click', async () => {
+function showMalezasReportActions(html, canDownload) {
+  const dialog = $('#malezas-report-preview');
+  if (typeof dialog.showModal !== 'function') throw new Error('Este navegador no permite abrir la vista del reporte.');
+  if (dialog.open) dialog.close();
+  const container = $('#malezas-report-frame');
+  const download = $('#malezas-report-download');
+  const status = $('#malezas-report-status');
+  const frame = document.createElement('iframe');
+  frame.title = 'Vista previa del resumen de Malezas';
+  frame.setAttribute('sandbox', 'allow-same-origin allow-modals');
+  frame.srcdoc = html;
+  download.disabled = true;
+  status.textContent = 'Cargando reporte...';
+  dialog.onclose = () => { if (!dialog.open) container.replaceChildren(); };
+  frame.addEventListener('load', () => {
+    if (dialog.open && frame.isConnected) {
+      download.disabled = false;
+      status.textContent = '';
+    }
+  }, { once: true });
+  download.onclick = async () => {
     download.disabled = true;
     status.textContent = '';
     try {
       if (!canDownload()) throw new Error('Cambió la cuenta o sus permisos; vuelve a generar el reporte.');
+      const reportWindow = frame.contentWindow;
+      if (!reportWindow) throw new Error('No se pudo cargar la vista del reporte.');
       await waitForReportImages(reportWindow);
+      if (!dialog.open || !frame.isConnected) return;
       if (!canDownload()) throw new Error('Cambió la cuenta o sus permisos; vuelve a generar el reporte.');
       if (nativeApp()) {
         const plugin = window.Capacitor?.Plugins?.MymNative;
@@ -2464,12 +2476,14 @@ function showMalezasReportActions(reportWindow, html, canDownload) {
         status.textContent = 'Selecciona Guardar como PDF en la ventana de impresión.';
       }
     } catch (error) {
-      status.textContent = error.message || 'No se pudo preparar el PDF.';
+      if (dialog.open && frame.isConnected) status.textContent = error.message || 'No se pudo preparar el PDF.';
       console.error('No se pudo preparar el PDF de Malezas.', error);
     } finally {
-      download.disabled = false;
+      if (dialog.open && frame.isConnected) download.disabled = false;
     }
-  });
+  };
+  container.replaceChildren(frame);
+  dialog.showModal();
 }
 async function generateMalezasPdf(recordId) {
   const printWindow = window.open('', '_blank');
@@ -6967,18 +6981,13 @@ async function printMalezasSummary() {
   if (report.invalidDateRange || !report.rows.length) { renderMalezasSummary(); return; }
   const includePhotos = $('#malezas-summary-photos').checked;
   const sourceNote = malezasSummary.source;
-  const printWindow = window.open('', '_blank');
-  if (!printWindow) throw new Error('Permite las ventanas emergentes para generar el PDF.');
-  try {
-    const snapshot = await loadBoundariesForReport();
-    if (!sameOfflineScope(user)) throw new Error('Cambió la cuenta o sus permisos durante la generación del reporte.');
-    const boundaries = snapshot.boundaries.filter(boundary => userCanAccessZone(boundary.zone));
-    const boundaryNote = snapshot.savedAt
-      ? 'Límites guardados el ' + offlineSnapshotDate(snapshot) + '; pueden estar desactualizados.' : '';
-    const html = malezasSummaryDocument(report, filters, includePhotos, sourceNote, boundaries, boundaryNote);
-    showMalezasReportActions(printWindow, html, () => sameOfflineScope(user) && userCanOpenModule('malezas'));
-    printWindow.focus();
-  } catch (error) { printWindow.close(); throw error; }
+  const snapshot = await loadBoundariesForReport();
+  if (!sameOfflineScope(user)) throw new Error('Cambió la cuenta o sus permisos durante la generación del reporte.');
+  const boundaries = snapshot.boundaries.filter(boundary => userCanAccessZone(boundary.zone));
+  const boundaryNote = snapshot.savedAt
+    ? 'Límites guardados el ' + offlineSnapshotDate(snapshot) + '; pueden estar desactualizados.' : '';
+  const html = malezasSummaryDocument(report, filters, includePhotos, sourceNote, boundaries, boundaryNote);
+  showMalezasReportActions(html, () => sameOfflineScope(user) && userCanOpenModule('malezas'));
 }
 function handleMalezasSummaryError(error) {
   console.error('No se pudo completar el resumen de Malezas.', error);

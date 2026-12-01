@@ -119,15 +119,39 @@ if (mode === 'initial') {
   })`);
   if (persisted.local !== 'preservado' || persisted.record !== 'dato-guardado') throw new Error('Local data was not preserved during update');
   console.log('Signed in-place Android update preserved localStorage and IndexedDB');
-  const preview = await evaluate(`(() => {
-    const report = window.open('', '_blank');
-    if (!report) return false;
-    showMalezasReportActions(report, '<!doctype html><html><body><h1>Reporte Malezas</h1><p>Lote 17</p></body></html>', () => true);
-    window.__reportPreview = report;
-    report.document.getElementById('malezas-report-download').click();
-    return true;
+  const capture = await evaluate(`(() => {
+    const root = document.createElement('div');
+    root.innerHTML = childRowMarkup('malezas_detalle', 0);
+    const row = root.querySelector('.child-row');
+    if (row.querySelector('input[type="file"]')) return 'image input is still present';
+    row.querySelector('[data-child-field="% CONTROL"]').value = '80';
+    addWeedCompositionRow(row, { tipo: 'Zacate', porcentaje_cobertura: '60' });
+    const entry = row.querySelector('[data-weed-row]');
+    if (entry.querySelector('[data-weed-type]').value !== 'Zacate' ||
+        entry.querySelector('[data-weed-percent]').value !== '60' ||
+        !entry.querySelector('[data-weed-lot-percent]').textContent.includes('12%')) return 'incorrect weed inputs';
+    return 'ok';
   })()`);
-  if (!preview) throw new Error('Android could not open the Malezas report preview');
+  if (capture !== 'ok') throw new Error('Android Malezas capture failed: ' + capture);
+  console.log('Android Malezas capture hides image upload and calculates weed coverage');
+  const preview = await evaluate(`(() => {
+    const html = '<!doctype html><html><body><h1>Reporte Malezas</h1><p>Lote 17</p></body></html>';
+    showMalezasReportActions(html, () => true);
+    const dialog = document.getElementById('malezas-report-preview');
+    if (!dialog.open) return 'not opened';
+    document.getElementById('malezas-report-close').click();
+    if (dialog.open) return 'close button failed';
+    showMalezasReportActions(html, () => true);
+    return dialog.open ? 'ok' : 'reopen failed';
+  })()`);
+  if (preview !== 'ok') throw new Error('Android Malezas preview failed: ' + preview);
+  console.log('Android report close button returns to the app');
+  for (let i = 0; i < 30; i++) {
+    if (await evaluate("!document.getElementById('malezas-report-download').disabled")) break;
+    if (i === 29) throw new Error('Android report preview did not load');
+    await sleep(1000);
+  }
+  await evaluate("document.getElementById('malezas-report-download').click(); true");
   let printClicked = false;
   let destinationOpened = false;
   let pdfSelected = false;

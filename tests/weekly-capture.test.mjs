@@ -241,6 +241,23 @@ test('serializes the weekly Malezas form independently and retains detail identi
   assert.equal(detail.malezas[0].porcentaje_cobertura, '60');
   assert.equal(detail.IMAGEN[0].name, 'foto.png');
   assert.equal(ids, 1);
+  fields.pop();
+  row.dataset.originalIndex = '0';
+  const savedPhoto = [{ name: 'anterior.png', dataUrl: 'data:image/png;base64,AA==' }];
+  const edited = await serializeForm(form, 'capture-id', {
+    subregistros: { malezas_detalle: [{ ID: 'detail-previous', IMAGEN: savedPhoto }] }
+  }, 'malezas');
+  assert.equal(edited.subregistros.malezas_detalle[0].IMAGEN, savedPhoto);
+  assert.equal(edited.subregistros.malezas_detalle[0].ID, 'detail-previous');
+});
+
+test('Malezas visit fields do not offer image upload', () => {
+  const start = source.indexOf('const childSchemas = {');
+  const end = source.indexOf('\n};', start);
+  const fields = runInNewContext(source.slice(start, end + 3) + '\nchildSchemas.malezas_detalle', {
+    localDate: () => '2026-03-01'
+  });
+  assert.equal(fields.some(field => field.type === 'file' || field.key === 'IMAGEN'), false);
 });
 
 test('stores the combined form, image data, and every record identity in the local draft', async () => {

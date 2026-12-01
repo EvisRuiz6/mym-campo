@@ -270,22 +270,19 @@ test('prepares the summary with authorized boundaries and stops if the account c
   let changed = false;
   let written = '';
   let canDownload;
-  let closed = false;
-  const printWindow = { document: { open() {}, write(html) { written = html; }, close() {} },
-    focus() {}, close() { closed = true; } };
   const context = {
     malezasSummary: { user, records: [], source: 'Fuente' },
     sameOfflineScope: expected => current === expected,
     userCanOpenModule: () => true, malezasSummaryFilters: () => ({}),
     malezasSummaryData: () => ({ invalidDateRange: false, rows: [{}] }),
-    $: () => ({ checked: false }), window: { open: () => printWindow },
+    $: () => ({ checked: false }),
     loadBoundariesForReport: async () => {
       if (changed) current = { id: 'two' };
       return { boundaries: [{ zone: '1' }, { zone: '2' }], savedAt: null };
     },
     userCanAccessZone: zone => zone === '1',
     malezasSummaryDocument: (_report, _filters, _photos, _source, boundaries) => JSON.stringify(boundaries),
-    showMalezasReportActions: (_window, html, guard) => { written = html; canDownload = guard; },
+    showMalezasReportActions: (html, guard) => { written = html; canDownload = guard; },
     renderMalezasSummary() {}
   };
   const print = runInNewContext(appSource.slice(start, end) + '\nprintMalezasSummary', context);
@@ -297,43 +294,55 @@ test('prepares the summary with authorized boundaries and stops if the account c
   current = user;
   changed = true;
   await assert.rejects(print(), /Cambió la cuenta o sus permisos/);
-  assert.equal(closed, true);
 });
 
 test('report preview closes and downloads using the appropriate platform', async () => {
   const start = appSource.indexOf('function showMalezasReportActions(');
   const end = appSource.indexOf('\nasync function generateMalezasPdf(', start);
   assert.ok(start >= 0 && end > start);
-  const elements = Object.fromEntries(['malezas-report-download', 'malezas-report-close', 'malezas-report-status']
-    .map(id => [id, { addEventListener(_type, callback) { this.click = callback; } }]));
-  let written = '', closed = false, printed = false, nativeHtml = '';
-  const reportWindow = {
-    document: { open() {}, write(html) { written = html; }, close() {}, getElementById: id => elements[id] },
-    close() { closed = true; }, focus() {}, print() { printed = true; }
+  let printed = false, nativeHtml = '', frame;
+  const dialog = {
+    open: false, addEventListener(_type, callback) { this.onclose = callback; },
+    showModal() { this.open = true; }, close() { this.open = false; this.onclose(); }
   };
+  const container = { replaceChildren(value) {
+    if (frame) frame.isConnected = false;
+    if (value) { frame = value; frame.isConnected = true; }
+  } };
+  const download = {}, status = {};
+  const elements = { '#malezas-report-preview': dialog, '#malezas-report-frame': container,
+    '#malezas-report-download': download, '#malezas-report-status': status };
+  const reportWindow = { focus() {}, print() { printed = true; } };
   let native = false, allowed = true;
   const context = {
-    nativeApp: () => native, waitForReportImages: async () => {},
+    nativeApp: () => native, waitForReportImages: async () => {}, $: selector => elements[selector],
+    document: { createElement: () => ({
+      contentWindow: reportWindow, setAttribute() {}, addEventListener(_type, callback) { this.onload = callback; },
+      remove() { this.isConnected = false; }
+    }) },
     window: { Capacitor: { Plugins: { MymNative: { printReport: async ({ html }) => { nativeHtml = html; } } } } },
     console
   };
   const show = runInNewContext(appSource.slice(start, end) + '\nshowMalezasReportActions', context);
   const html = '<html><body>Reporte</body></html>';
-  show(reportWindow, html, () => allowed);
-  assert.match(written, /Descargar PDF/);
-  await elements['malezas-report-download'].click();
+  show(html, () => allowed);
+  assert.equal(dialog.open, true);
+  assert.equal(frame.srcdoc, html);
+  frame.onload();
+  await download.onclick();
   assert.equal(printed, true);
   native = true;
-  await elements['malezas-report-download'].click();
+  await download.onclick();
   assert.equal(nativeHtml, html);
-  assert.match(elements['malezas-report-status'].textContent, /Guardar como PDF/);
+  assert.match(status.textContent, /Guardar como PDF/);
   allowed = false;
   nativeHtml = '';
-  await elements['malezas-report-download'].click();
+  await download.onclick();
   assert.equal(nativeHtml, '');
-  assert.match(elements['malezas-report-status'].textContent, /Cambió la cuenta/);
-  elements['malezas-report-close'].click();
-  assert.equal(closed, true);
+  assert.match(status.textContent, /Cambió la cuenta/);
+  dialog.close();
+  assert.equal(dialog.open, false);
+  assert.equal(frame.isConnected, false);
 });
 
 test('uses only authorized local captures and queued visits when the server fails', async () => {

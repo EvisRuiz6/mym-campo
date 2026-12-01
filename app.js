@@ -1608,6 +1608,8 @@ function updateWeedComposition(row) {
   const total = entries.reduce((sum, entry) => sum + (Number(entry.querySelector('[data-weed-percent]').value) || 0), 0);
   for (const entry of entries) {
     const input = entry.querySelector('[data-weed-percent]');
+    const type = entry.querySelector('[data-weed-type]');
+    type.setCustomValidity(type.value.trim() ? '' : 'Indica el tipo de maleza.');
     input.setCustomValidity(total > 100.00000001 ? 'La suma de los porcentajes de maleza no puede superar el 100%.' : '');
     const percentage = input.value === '' ? null : Number(input.value);
     entry.querySelector('[data-weed-lot-percent]').textContent = coverage == null || percentage == null || !Number.isFinite(percentage)
@@ -3740,6 +3742,7 @@ function malezasReportImages(value) {
 function malezasCompositionItems(row) {
   if (!Array.isArray(row.malezas) || !row.malezas.length) return [];
   return row.malezas.map(item => {
+    if (!item || typeof item !== 'object') return '';
     const percent = visitMapControlPercent(item.porcentaje_cobertura);
     if (!item.tipo || percent == null) return '';
     const lotPercent = row.coveragePercent == null ? '' :
@@ -6360,12 +6363,14 @@ document.addEventListener('click', event => {
   }
   const addWeed = event.target.closest('[data-add-weed]');
   if (addWeed) {
+    if (addWeed.closest('#weekly-capture-form') && weeklyCapture && (weeklyCapture.busy || weeklyCapture.saving)) return;
     addWeedCompositionRow(addWeed.closest('.child-row'));
     if (addWeed.closest('#weekly-capture-form')) queueWeeklyCaptureDraft();
     return;
   }
   const removeWeed = event.target.closest('[data-remove-weed]');
   if (removeWeed) {
+    if (removeWeed.closest('#weekly-capture-form') && weeklyCapture && (weeklyCapture.busy || weeklyCapture.saving)) return;
     const row = removeWeed.closest('.child-row');
     removeWeed.closest('[data-weed-row]').remove();
     updateWeedComposition(row);
@@ -6438,7 +6443,7 @@ $('#capture-form').addEventListener('input', event => {
   }
   if (state.currentModule === 'malezas') {
     updateWeedsDatesForInput(event.target);
-    if (event.target.matches('[data-weed-percent]')) updateWeedComposition(event.target.closest('.child-row'));
+    if (event.target.matches('[data-weed-percent], [data-weed-type]')) updateWeedComposition(event.target.closest('.child-row'));
   }
   if (WORK_CONTEXT_MODULES.includes(state.currentModule)) saveWorkContextDraft(state.currentModule, false);
 });
@@ -7083,7 +7088,7 @@ $('#lot-weekly-program-list').addEventListener('click', event => {
 });
 $('#weekly-capture-form').addEventListener('input', event => {
   updateWeedsDatesForInput(event.target, $('#weekly-capture-fields'));
-  if (event.target.matches('[data-weed-percent]')) updateWeedComposition(event.target.closest('.child-row'));
+  if (event.target.matches('[data-weed-percent], [data-weed-type]')) updateWeedComposition(event.target.closest('.child-row'));
   queueWeeklyCaptureDraft();
 });
 $('#weekly-capture-form').addEventListener('change', event => {

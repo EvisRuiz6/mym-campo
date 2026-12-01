@@ -15,10 +15,13 @@ function harness(controlValue, percentages) {
   const control = { value: controlValue, setCustomValidity(value) { this.error = value; } };
   const entries = percentages.map(value => {
     const input = { value, setCustomValidity(message) { this.error = message; } };
+    const type = { value: 'Pasto', setCustomValidity(message) { this.error = message; } };
     const output = {};
     return {
-      input, output,
-      querySelector(selector) { return selector === '[data-weed-percent]' ? input : output; }
+      input, type, output,
+      querySelector(selector) {
+        return selector === '[data-weed-percent]' ? input : selector === '[data-weed-type]' ? type : output;
+      }
     };
   });
   const question = {}, total = {};

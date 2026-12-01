@@ -21,6 +21,14 @@ begin
 
   perform 1 from public.lot_visit_plans where lot_code = p_lot_code for update;
   if not found then raise exception 'El lote no tiene un plan de seguimiento.'; end if;
+  if exists (
+    select 1 from public.lot_visit_capture_links link
+    join public.field_records r on r.id = link.record_id
+    where link.lot_code = p_lot_code and (
+      r.tipo <> 'malezas'
+      or not exists (select 1 from public.lot_visit_details(r.datos, r.created_at::date) v where v.lot_code = p_lot_code)
+    )
+  ) then raise exception 'Una visita vinculada no coincide con su lote; revísala antes de eliminar el seguimiento.'; end if;
 
   for capture in
     select r.* from public.field_records r

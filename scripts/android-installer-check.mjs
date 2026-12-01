@@ -29,7 +29,7 @@ for (let i = 0; i < 50; i++) {
     ).join('\n'));
     throw new Error('Android installer reported a parsing or installation error');
   }
-  const node = xml.match(/<node[^>]*text="(?:INSTALL|Install|INSTALAR|Instalar)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+  const node = xml.match(/<node[^>]*text="(?:INSTALL|Install|INSTALAR|Instalar|UPDATE|Update|ACTUALIZAR|Actualizar)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
   if (node) {
     console.log('Installer confirmation displayed');
     adb('shell', 'input', 'tap', String((+node[1] + +node[3]) / 2), String((+node[2] + +node[4]) / 2));

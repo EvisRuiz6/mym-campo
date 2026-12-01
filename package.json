@@ -9,6 +9,7 @@
   "dependencies": {
     "@capacitor/android": "8.0.0",
     "@capacitor/core": "8.0.0",
+    "@capacitor/geolocation": "8.2.5",
     "exceljs": "4.4.0"
   },
   "devDependencies": {

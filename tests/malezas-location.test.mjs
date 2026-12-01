@@ -21,7 +21,7 @@ function createHarness(geolocation) {
     ['[data-weeds-retry-location]', button]
   ]);
   const { captureWeedsLocation } = runInNewContext(captureSource, {
-    navigator: { geolocation },
+    requestDeviceLocation: (...args) => geolocation.getCurrentPosition(...args),
     Event: class { constructor(type, options) { this.type = type; this.bubbles = options && options.bubbles; } },
     $: selector => elements.get(selector)
   });

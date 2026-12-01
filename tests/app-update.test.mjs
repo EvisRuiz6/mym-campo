@@ -34,7 +34,7 @@ test('the published version and service worker use the same release and bypass c
   assert.equal(reply.webVersion, version);
 });
 
-function setup({ native = false, online = true, version = 74, published = 74, workerVersion = 75, stored = new Map(), fail = false } = {}) {
+function setup({ native = false, online = true, version = 74, published = 74, workerVersion = 75, stored = new Map(), fail = false, androidVersion = 1, androidRelease = 2 } = {}) {
   const elements = Object.fromEntries(['installed-version', 'update-status', 'check-update', 'install-update'].map(id => [id, {
     textContent: '', hidden: false, disabled: false, dataset: {},
     addEventListener(type, handler) { this.handler = handler; }
@@ -42,6 +42,16 @@ function setup({ native = false, online = true, version = 74, published = 74, wo
   let fetches = 0;
   let updates = 0;
   let reloads = 0;
+  const installs = [];
+  const apkUrl = 'https://github.com/EvisRuiz6/mym-campo/releases/download/android-v' + androidRelease + '/MyM-Campo.apk';
+  const plugin = {
+    getVersion: async () => ({ versionCode: androidVersion, versionName: '1.0' }),
+    addListener: async (name, callback) => {
+      callback({ downloaded: 50, total: 100 });
+      return { remove: async () => {} };
+    },
+    installUpdate: async options => { installs.push(options); }
+  };
   const controller = {
     postMessage(message, ports) { ports[0].send({ webVersion: workerVersion }); }
   };
@@ -53,7 +63,7 @@ function setup({ native = false, online = true, version = 74, published = 74, wo
   }
   runInNewContext(code, {
     WEB_VERSION: version,
-    window: { Capacitor: { isNativePlatform: () => native }, confirm: () => true },
+    window: { Capacitor: { isNativePlatform: () => native, Plugins: { MymNative: plugin } }, confirm: () => true },
     navigator: { onLine: online, serviceWorker: { controller, getRegistration: async () => ({ update: async () => { updates++; } }) } },
     location: { reload() { reloads++; } },
     sessionStorage: {
@@ -64,9 +74,16 @@ function setup({ native = false, online = true, version = 74, published = 74, wo
     $: selector => elements[selector.slice(1)],
     fetch: async (url, options) => {
       fetches++;
-      assert.equal(url, './version.json');
       assert.equal(options.cache, 'no-store');
       if (fail) throw new Error('red');
+      if (native) {
+        assert.equal(url, 'https://api.github.com/repos/EvisRuiz6/mym-campo/releases/latest');
+        return { ok: true, json: async () => ({
+          tag_name: 'android-v' + androidRelease,
+          assets: [{ name: 'MyM-Campo.apk', browser_download_url: apkUrl }]
+        }) };
+      }
+      assert.equal(url, './version.json');
       return { ok: true, json: async () => ({ webVersion: published }) };
     },
     MessageChannel: Channel,
@@ -76,18 +93,28 @@ function setup({ native = false, online = true, version = 74, published = 74, wo
     Date,
     Number
   });
-  return { elements, stored, counts: () => ({ fetches, updates, reloads }) };
+  return { elements, stored, installs, counts: () => ({ fetches, updates, reloads }) };
 }
 
-test('reports offline and native limitations without checking business data or downloading an APK', async () => {
+test('reports offline without checking business data', async () => {
   const offline = setup({ online: false });
   await offline.elements['check-update'].handler();
   assert.match(offline.elements['update-status'].textContent, /Sin conexión/);
   assert.equal(offline.counts().fetches, 0);
+});
+
+test('Android checks a release and opens its installer only for a newer verified candidate', async () => {
   const native = setup({ native: true });
   await native.elements['check-update'].handler();
-  assert.match(native.elements['update-status'].textContent, /APK aún no está configurada/);
-  assert.equal(native.counts().fetches, 0);
+  assert.equal(native.elements['install-update'].hidden, false);
+  await native.elements['install-update'].handler();
+  assert.equal(native.installs.length, 1);
+  assert.equal(native.installs[0].versionCode, 2);
+  assert.match(native.elements['update-status'].textContent, /Confirma la instalación/);
+  const current = setup({ native: true, androidVersion: 2 });
+  await current.elements['check-update'].handler();
+  assert.match(current.elements['update-status'].textContent, /Ya tienes/);
+  assert.equal(current.elements['install-update'].hidden, true);
 });
 
 test('distinguishes current, unavailable and newer web releases', async () => {

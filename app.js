@@ -5,7 +5,7 @@ const PROFILE_KEY = 'mym-campo-auth-profile';
 const INVITE_PENDING_KEY = 'mym-campo-invite-pending';
 const LOT_LOOKUP_CACHE_KEY = 'mym-campo-lot-lookup:';
 const WORKSPACE_MENU_KEY = 'mym-campo-workspace-menu:';
-const WEB_VERSION = 74;
+const WEB_VERSION = 75;
 const WORKSPACE_PAGES = ['inicio', 'capturar', 'pendientes', 'registros', 'gestionar', 'variacion-vuelo', 'clima-grafica', 'seguimiento-lotes', 'programacion-semanal', 'usuarios', 'exportar-excel', 'actualizacion'];
 const NO_EMAIL_AUTH_DOMAIN = 'users.mym-campo.invalid';
 const ROLE_OPTIONS = ['aereo', 'terrestre', 'supervisor', 'coordinador', 'admin'];
@@ -4307,14 +4307,40 @@ function toast(message) {
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => node.classList.remove('visible'), 3200);
 }
+function requestDeviceLocation(success, failure, options) {
+  if (!nativeApp()) {
+    if (!navigator.geolocation) { failure({ code: 0 }); return; }
+    navigator.geolocation.getCurrentPosition(success, failure, options);
+    return;
+  }
+  const geolocation = window.Capacitor.Plugins.Geolocation;
+  if (!geolocation) {
+    console.error('El complemento de ubicación Android no está disponible.');
+    failure({ code: 0 });
+    return;
+  }
+  (async () => {
+    let permission = await geolocation.checkPermissions();
+    if (permission.location !== 'granted' && permission.coarseLocation !== 'granted') {
+      permission = await geolocation.requestPermissions({ permissions: ['location'] });
+    }
+    if (permission.location !== 'granted' && permission.coarseLocation !== 'granted') {
+      failure({ code: 1 });
+      return;
+    }
+    success(await geolocation.getCurrentPosition(options));
+  })().catch(error => {
+    console.error('No se pudo obtener la ubicación Android.', error);
+    failure({ code: error && /TIMEOUT|TIME_OUT/i.test(String(error.code || error.message)) ? 3 : 0 });
+  });
+}
 function captureLocation() {
   const input = $('#f-location');
   if (!input) return;
   const status = $('#location-status'), button = $('#retry-location');
-  if (!navigator.geolocation) { status.textContent = 'Este navegador no permite obtener la ubicación automática.'; return; }
   button.disabled = true;
   status.textContent = 'Buscando GPS; permite el acceso si el navegador lo solicita…';
-  navigator.geolocation.getCurrentPosition(position => {
+  requestDeviceLocation(position => {
     if (!input.isConnected) return;
     const coords = position.coords;
     input.value = coords.latitude.toFixed(6) + ', ' + coords.longitude.toFixed(6);
@@ -4336,14 +4362,10 @@ function captureWeedsLocation(root) {
   const status = $('[data-weeds-location-status]', root);
   const button = $('[data-weeds-retry-location]', root);
   if (!input || !status || !button) return;
-  if (!navigator.geolocation) {
-    status.textContent = 'Este navegador no permite obtener la ubicación automática; ingresa las coordenadas manualmente.';
-    return;
-  }
   const previousGpsValue = input.dataset.gpsValue || '';
   button.disabled = true;
   status.textContent = 'Buscando GPS; permite el acceso si el navegador lo solicita…';
-  navigator.geolocation.getCurrentPosition(position => {
+  requestDeviceLocation(position => {
     if (!input.isConnected) return;
     const coords = position.coords;
     const gpsValue = coords.latitude.toFixed(6) + ', ' + coords.longitude.toFixed(6);
@@ -5692,8 +5714,39 @@ function updateConnection() {
   $('#connection-state span').textContent = !online ? 'Sin conexión' : state.syncConnected ? 'Espacio compartido' : 'Solo dispositivo';
   $('#offline-banner').hidden = online;
 }
-function downloadJson(records, name) {
-  const blob = new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' });
+let jsonExportBusy = false;
+async function downloadJson(records, name) {
+  const contents = JSON.stringify(records, null, 2);
+  if (nativeApp()) {
+    if (jsonExportBusy) throw new Error('Ya hay una exportación JSON en curso.');
+    const plugin = window.Capacitor.Plugins.MymNative;
+    if (!plugin) throw new Error('No está disponible la exportación JSON de Android.');
+    jsonExportBusy = true;
+    let started = false;
+    try {
+      await plugin.beginExport();
+      started = true;
+      for (let start = 0; start < contents.length;) {
+        let end = Math.min(start + 131072, contents.length);
+        if (end < contents.length && contents.charCodeAt(end - 1) >= 0xD800 &&
+            contents.charCodeAt(end - 1) <= 0xDBFF) end--;
+        await plugin.appendExport({ text: contents.slice(start, end) });
+        start = end;
+      }
+      await plugin.saveExport({ name });
+      toast('Archivo JSON guardado.');
+    } catch (error) {
+      if (started) {
+        try { await plugin.cancelExport(); }
+        catch (cleanupError) { console.error('No se pudo limpiar la exportación temporal.', cleanupError); }
+      }
+      throw error;
+    } finally {
+      jsonExportBusy = false;
+    }
+    return;
+  }
+  const blob = new Blob([contents], { type: 'application/json' });
   const url = URL.createObjectURL(blob), anchor = document.createElement('a');
   anchor.href = url;
   anchor.download = name;
@@ -5918,9 +5971,11 @@ function nativeApp() {
   return !!(window.Capacitor && window.Capacitor.isNativePlatform());
 }
 function showUpdateVersion() {
-  $('#installed-version').textContent = nativeApp()
-    ? 'Interfaz incluida: ' + WEB_VERSION + '. La versión del paquete Android no está disponible.'
-    : 'Versión web instalada: ' + WEB_VERSION;
+  if (nativeApp()) {
+    showAndroidVersion();
+    return;
+  }
+  $('#installed-version').textContent = 'Versión web instalada: ' + WEB_VERSION;
   const completed = sessionStorage.getItem('mym-campo-update-target');
   if (!nativeApp() && completed === String(WEB_VERSION)) {
     sessionStorage.removeItem('mym-campo-update-target');
@@ -5930,12 +5985,60 @@ function showUpdateVersion() {
     $('#update-status').textContent = 'No se pudo confirmar la versión solicitada. Busca actualizaciones de nuevo.';
   }
 }
+async function showAndroidVersion() {
+  try {
+    const info = await window.Capacitor.Plugins.MymNative.getVersion();
+    $('#installed-version').textContent = 'Versión Android instalada: ' + info.versionName + ' (' + info.versionCode + ')';
+    if (info.updateInstalled) $('#update-status').textContent = 'Actualización Android instalada. Tus datos locales se conservan.';
+    else if (info.updatePending) $('#update-status').textContent = 'Android aún no ha confirmado la instalación. Puedes volver a intentarlo.';
+  } catch (error) {
+    console.error('No se pudo consultar la versión Android.', error);
+    $('#installed-version').textContent = 'No se pudo consultar la versión instalada de Android.';
+  }
+}
+async function checkAndroidUpdate() {
+  const status = $('#update-status');
+  const install = $('#install-update');
+  if (!navigator.onLine) { status.textContent = 'Sin conexión. Conéctate para buscar actualizaciones.'; return; }
+  status.textContent = 'Buscando actualizaciones Android…';
+  try {
+    const current = await window.Capacitor.Plugins.MymNative.getVersion();
+    const response = await fetch('https://api.github.com/repos/EvisRuiz6/mym-campo/releases/latest', { cache: 'no-store' });
+    if (response.status === 404) { status.textContent = 'Todavía no hay una versión Android publicada.'; return; }
+    if (!response.ok) throw new Error('Servidor respondió ' + response.status);
+    const release = await response.json();
+    const match = /^android-v([1-9][0-9]*)$/.exec(release.tag_name || '');
+    const target = match ? Number(match[1]) : 0;
+    if (!Number.isSafeInteger(target) || target > 2100000000 || !target || !Number.isSafeInteger(current.versionCode)) {
+      throw new Error('La versión publicada no es válida.');
+    }
+    const expectedUrl = 'https://github.com/EvisRuiz6/mym-campo/releases/download/android-v' + target + '/MyM-Campo.apk';
+    if (!Array.isArray(release.assets) || !release.assets.some(asset =>
+      asset.name === 'MyM-Campo.apk' && asset.browser_download_url === expectedUrl)) {
+      throw new Error('La versión publicada no contiene la APK esperada.');
+    }
+    if (target > current.versionCode) {
+      install.dataset.version = String(target);
+      install.dataset.url = expectedUrl;
+      install.textContent = 'Descargar e instalar';
+      install.hidden = false;
+      status.textContent = 'Está disponible la versión Android ' + target + '.';
+    } else {
+      status.textContent = target === current.versionCode
+        ? 'Ya tienes la versión Android publicada.'
+        : 'La versión publicada es anterior a esta instalación. No se realizará ningún cambio.';
+    }
+  } catch (error) {
+    console.error('No se pudo consultar la versión Android.', error);
+    status.textContent = 'No se pudo consultar la versión Android publicada. Revisa la conexión e inténtalo de nuevo.';
+  }
+}
 async function checkWebUpdate() {
   const status = $('#update-status');
   const install = $('#install-update');
   install.hidden = true;
   if (nativeApp()) {
-    status.textContent = 'La actualización de la APK aún no está configurada. No desinstales la aplicación: podrías perder datos locales.';
+    await checkAndroidUpdate();
     return;
   }
   if (!navigator.onLine) {
@@ -5979,6 +6082,10 @@ async function installWebUpdate() {
   const status = $('#update-status');
   const button = $('#install-update');
   const target = Number(button.dataset.version);
+  if (nativeApp()) {
+    await installAndroidUpdate(target, button.dataset.url);
+    return;
+  }
   if (!Number.isSafeInteger(target) || target <= WEB_VERSION) return;
   if (!navigator.onLine) { status.textContent = 'Sin conexión. Conéctate para instalar la actualización.'; return; }
   if (!('serviceWorker' in navigator)) { status.textContent = 'Este navegador no permite actualizar la app sin conexión.'; return; }
@@ -6003,6 +6110,33 @@ async function installWebUpdate() {
   } catch (error) {
     console.error('No se pudo instalar la actualización web.', error);
     status.textContent = 'No se pudo completar la actualización. Tus datos no se han borrado; vuelve a intentarlo.';
+    button.disabled = false;
+  }
+}
+async function installAndroidUpdate(target, url) {
+  const status = $('#update-status');
+  const button = $('#install-update');
+  if (!Number.isSafeInteger(target) || target < 1 || !url) return;
+  if (!navigator.onLine) { status.textContent = 'Sin conexión. Conéctate para instalar la actualización.'; return; }
+  button.disabled = true;
+  status.textContent = 'Preparando descarga Android…';
+  let listener;
+  try {
+    const plugin = window.Capacitor.Plugins.MymNative;
+    listener = await plugin.addListener('updateProgress', progress => {
+      const percent = progress.total > 0 ? Math.min(100, Math.floor(progress.downloaded * 100 / progress.total)) : null;
+      status.textContent = percent === null ? 'Descargando actualización Android…' : 'Descargando actualización Android: ' + percent + '%.';
+    });
+    await plugin.installUpdate({ versionCode: target, url });
+    status.textContent = 'Descarga verificada. Confirma la instalación en Android; al abrir la app se comprobará el resultado.';
+  } catch (error) {
+    console.error('No se pudo actualizar Android.', error);
+    status.textContent = error.message || 'No se pudo preparar la actualización Android.';
+  } finally {
+    if (listener) {
+      try { await listener.remove(); }
+      catch (error) { console.error('No se pudo retirar el indicador de descarga.', error); }
+    }
     button.disabled = false;
   }
 }
@@ -6779,7 +6913,7 @@ $('#pending-weekly-list').addEventListener('click', async event => {
     else {
       const group = (await getWeeklyVisitOutbox()).find(item => item.id === download.dataset.exportWeekly);
       if (!group || !canAccessWeeklyOutbox(group)) throw new Error('No tienes acceso a este grupo de visitas.');
-      downloadJson(group.captures, 'mym-campo-visitas-pendientes-' + localDate() + '.json');
+      await downloadJson(group.captures, 'mym-campo-visitas-pendientes-' + localDate() + '.json');
     }
   } catch (error) { handleLotFollowupError(error); }
 });
@@ -6861,8 +6995,14 @@ $('#lot-followup-import').addEventListener('change', async event => {
     input.value = '';
   }
 });
-$('#export-all').addEventListener('click', async () => downloadJson(visibleLocalRecords(await getRecords()), 'mym-campo-' + localDate() + '.json'));
-$('#export-pending').addEventListener('click', async () => downloadJson(visibleLocalRecords(await getRecords()).filter(record => record.syncStatus === 'pending'), 'mym-campo-pendientes-' + localDate() + '.json'));
+$('#export-all').addEventListener('click', async () => {
+  try { await downloadJson(visibleLocalRecords(await getRecords()), 'mym-campo-' + localDate() + '.json'); }
+  catch (error) { console.error('Error al exportar JSON.', error); toast(error.message || 'No se pudo exportar JSON.'); }
+});
+$('#export-pending').addEventListener('click', async () => {
+  try { await downloadJson(visibleLocalRecords(await getRecords()).filter(record => record.syncStatus === 'pending'), 'mym-campo-pendientes-' + localDate() + '.json'); }
+  catch (error) { console.error('Error al exportar JSON.', error); toast(error.message || 'No se pudo exportar JSON.'); }
+});
 $('#logout-button').addEventListener('click', endSession);
 window.addEventListener('online', () => {
   updateConnection();

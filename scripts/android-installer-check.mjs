@@ -43,5 +43,11 @@ for (let i = 0; i < 50; i++) {
     }
     throw new Error('Installer did not complete');
   }
+  if (i === 49) {
+    console.log(xml);
+    console.log(adb('logcat', '-d', '-t', '1500').split('\n').filter(line =>
+      /packageinstaller|packageparser|parsing|permission denial|fileprovider|PackageManager/i.test(line)
+    ).join('\n'));
+  }
 }
 throw new Error('Installer confirmation did not appear');

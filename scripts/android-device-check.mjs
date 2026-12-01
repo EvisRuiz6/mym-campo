@@ -123,19 +123,33 @@ if (mode === 'initial') {
     html: '<!doctype html><html><body><h1>Reporte Malezas</h1><p>Lote 17</p></body></html>'
   }).then(() => window.__pdfTest='opened').catch(e => window.__pdfTest='error:'+e.message); true`);
   let printClicked = false;
+  let destinationOpened = false;
+  let pdfSelected = false;
   for (let i = 0; i < 30; i++) {
     await sleep(1000);
     adb('shell', 'uiautomator', 'dump', '/sdcard/mym-print.xml');
     const xml = adb('shell', 'cat', '/sdcard/mym-print.xml');
+    const destination = xml.match(/<node[^>]*resource-id="com\.android\.printspooler:id\/destination_spinner"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+    const pdfOption = xml.match(/<node[^>]*text="(?:Save as PDF|Guardar como PDF)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+    if (!destinationOpened && destination) {
+      adb('shell', 'input', 'tap', String((+destination[1] + +destination[3]) / 2), String((+destination[2] + +destination[4]) / 2));
+      destinationOpened = true;
+      continue;
+    }
+    if (destinationOpened && !pdfSelected && pdfOption) {
+      adb('shell', 'input', 'tap', String((+pdfOption[1] + +pdfOption[3]) / 2), String((+pdfOption[2] + +pdfOption[4]) / 2));
+      pdfSelected = true;
+      continue;
+    }
     const button = xml.match(/<node[^>]*resource-id="com\.android\.printspooler:id\/print_button"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
-    if (button) {
+    if (pdfSelected && button) {
       adb('shell', 'input', 'tap', String((+button[1] + +button[3]) / 2), String((+button[2] + +button[4]) / 2));
       printClicked = true;
       break;
     }
     if (i === 29) console.log(xml);
   }
-  if (!printClicked) throw new Error('Android print dialog was not displayed');
+  if (!printClicked) throw new Error('Android PDF destination or print button was not available');
   let saved = false;
   for (let i = 0; i < 30; i++) {
     await sleep(1000);
@@ -153,7 +167,7 @@ if (mode === 'initial') {
   await sleep(5000);
   const pdf = adb('shell', 'ls', '/sdcard/Download');
   const pdfName = pdf.split(/\r?\n/).find(name => name.endsWith('.pdf'));
-  if (!pdfName || !adb('shell', 'head', '-c', '4', '/sdcard/Download/' + pdfName).startsWith('%PDF')) {
+  if (!pdfName || !adb('shell', 'head', '-c', '4', '/sdcard/Download/' + pdfName.replace(/ /g, '\\ ')).startsWith('%PDF')) {
     throw new Error('Android did not save a PDF document');
   }
   console.log('Android print service saved a PDF document');

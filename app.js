@@ -5,7 +5,7 @@ const PROFILE_KEY = 'mym-campo-auth-profile';
 const INVITE_PENDING_KEY = 'mym-campo-invite-pending';
 const LOT_LOOKUP_CACHE_KEY = 'mym-campo-lot-lookup:';
 const WORKSPACE_MENU_KEY = 'mym-campo-workspace-menu:';
-const WEB_VERSION = 80;
+const WEB_VERSION = 81;
 const WORKSPACE_PAGES = ['inicio', 'capturar', 'pendientes', 'registros', 'gestionar', 'variacion-vuelo', 'clima-grafica', 'seguimiento-lotes', 'programacion-semanal', 'usuarios', 'exportar-excel', 'actualizacion'];
 const NO_EMAIL_AUTH_DOMAIN = 'users.mym-campo.invalid';
 const ROLE_OPTIONS = ['aereo', 'terrestre', 'supervisor', 'coordinador', 'admin'];
@@ -1225,7 +1225,7 @@ function eppFields() {
     '<div class="field full"><div class="calc-readout">Cumplimiento general <strong id="epp-general-output">0% (0 de 0 personas)</strong></div></div></div></section><section class="form-section"><h2>Cumplimiento por persona y elemento de EPP</h2><p class="field-hint">Ingresa manualmente cuántas personas de cada función cumplen con cada elemento. El total no puede superar la asistencia de esa función.</p>' +
     eppFunctions.map((role, roleIndex) => '<section class="epp-role-card"><h3>' + esc(role.label) + '</h3><div class="epp-item-grid">' + role.items.map((item, itemIndex) => {
       const inputId = 'epp-' + roleIndex + '-' + itemIndex;
-      return '<div class="field"><label class="field-label" for="' + inputId + '">' + esc(item) + '</label><input id="' + inputId + '" class="text-input epp-item-count" type="number" min="0" max="0" step="1" data-function="' + esc(role.key) + '" data-item="' + esc(item) + '" value="0" inputmode="numeric" required><small class="field-hint">Cantidad de personas que cumplen</small></div>';
+      return '<div class="field"><label class="field-label" for="' + inputId + '">' + esc(item) + '</label><input id="' + inputId + '" class="text-input epp-item-count" type="number" min="0" max="0" step="1" data-function="' + esc(role.key) + '" data-item="' + esc(item) + '" value="0" inputmode="numeric" required><div class="epp-hint-row"><small class="field-hint">Cantidad de personas que cumplen</small><small class="field-hint epp-arrived" data-arrived-for="' + esc(role.key) + '">Llegaron: 0</small></div></div>';
     }).join('') + '</div></section>').join('') + '</section>';
 }
 function calculateEppSummary(attendanceByFunction, complianceByFunction) {
@@ -1851,6 +1851,9 @@ function chooseModule(key) {
         const max = attendanceByFunction[input.dataset.function] || 0;
         input.max = String(max);
         input.setCustomValidity(Number(input.value) > max ? 'No puede superar la asistencia registrada para esta función.' : '');
+      });
+      $$('.epp-arrived', $('#form-fields')).forEach(label => {
+        label.textContent = 'Llegaron: ' + (attendanceByFunction[label.dataset.arrivedFor] || 0);
       });
       $$('.fully-equipped-count', $('#form-fields')).forEach(input => {
         input.value = String(summary.personas_completamente_equipadas_por_funcion[input.dataset.function] || 0);

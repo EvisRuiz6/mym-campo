@@ -5,7 +5,7 @@ const PROFILE_KEY = 'mym-campo-auth-profile';
 const INVITE_PENDING_KEY = 'mym-campo-invite-pending';
 const LOT_LOOKUP_CACHE_KEY = 'mym-campo-lot-lookup:';
 const WORKSPACE_MENU_KEY = 'mym-campo-workspace-menu:';
-const WEB_VERSION = 81;
+const WEB_VERSION = 82;
 const WORKSPACE_PAGES = ['inicio', 'capturar', 'pendientes', 'registros', 'gestionar', 'variacion-vuelo', 'clima-grafica', 'seguimiento-lotes', 'programacion-semanal', 'usuarios', 'exportar-excel', 'actualizacion'];
 const NO_EMAIL_AUTH_DOMAIN = 'users.mym-campo.invalid';
 const ROLE_OPTIONS = ['aereo', 'terrestre', 'supervisor', 'coordinador', 'admin'];
@@ -4017,10 +4017,7 @@ function visitMapControlClass(stats) {
   if (!stats) return '';
   const percent = stats.latestControlPercent;
   if (!Number.isFinite(percent)) return ' is-visited control-missing';
-  if (percent < 25) return ' is-visited control-low';
-  if (percent < 50) return ' is-visited control-medium-low';
-  if (percent < 75) return ' is-visited control-medium-high';
-  return ' is-visited control-high';
+  return ' is-visited ' + malezasReportControlClass(percent);
 }
 function malezasReportControlClass(percent) {
   if (!Number.isFinite(percent)) return 'control-missing';

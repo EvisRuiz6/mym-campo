@@ -74,10 +74,10 @@ test('uses the latest per-lot sample to display control and color', () => {
 
 test('maps each control range to its expected color category', () => {
   const ranges = [
-    [24.99, 'control-low'],
-    [25, 'control-medium-low'],
-    [50, 'control-medium-high'],
-    [75, 'control-high'],
+    [69.99, 'control-low'],
+    [70, 'control-medium-low'],
+    [75, 'control-medium-high'],
+    [85.01, 'control-high'],
     [100, 'control-high']
   ];
   for (const [percent, expected] of ranges) {

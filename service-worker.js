@@ -1,6 +1,6 @@
-const CACHE = 'mym-campo-shell-v88';
-const WEB_VERSION = 81;
-const SHELL = ['./', './index.html', './config.js', './app.css?v=35', './app.js?v=81', './excel-export.js?v=3', './vendor/exceljs-4.4.0.min.js', './manifest.json', './icon.svg', './brand-lockup.svg'];
+const CACHE = 'mym-campo-shell-v89';
+const WEB_VERSION = 82;
+const SHELL = ['./', './index.html', './config.js', './app.css?v=35', './app.js?v=82', './excel-export.js?v=3', './vendor/exceljs-4.4.0.min.js', './manifest.json', './icon.svg', './brand-lockup.svg'];
 self.addEventListener('message', event => {
   if (event.data && event.data.type === 'GET_WEB_VERSION' && event.ports[0]) {
     event.ports[0].postMessage({ webVersion: WEB_VERSION });

@@ -10,7 +10,7 @@ const helperEnd = appSource.indexOf('\nfunction visitMapControlPercent(', helper
 assert.ok(helperStart >= 0 && helperEnd > helperStart, 'Lot follow-up helpers must exist in app.js');
 const helpers = runInNewContext(
   appSource.slice(helperStart, helperEnd) +
-  '\n({ parseXlsxWorkbook, parseLotFollowupRows, excelDateToIso, evaluateLotFollowup, ' +
+  '\n({ parseXlsxWorkbook, parseLotFollowupRows, excelDateToIso, lotFollowupLabor, evaluateLotFollowup, ' +
   'lotWeeklyProgramWeekStart, lotWeeklyProgramDay, filterLotWeeklyPrograms, ' +
   'lotWeeklyProgramCandidates, lotWeeklyProgramDateBounds, buildLotWeeklyVisitItems, filterLotWeeklyVisits, ' +
   'groupLotWeeklyVisits, filterLotWeeklyVisitGroups, filterWeeklyScheduleGroups, lotWeeklyVisitAssignedDate })',
@@ -98,6 +98,7 @@ test('reads the first worksheet and converts Excel serial dates into a lot plan'
     }],
     errors: []
   });
+  assert.equal(helpers.lotFollowupLabor(result.plans, '850103'), 'SOCA');
 });
 
 test('rejects duplicate lots and visit dates that are not chronological', () => {

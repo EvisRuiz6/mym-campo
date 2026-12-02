@@ -94,3 +94,13 @@ test('identifies visits awaiting synchronization or conflict review in map total
   assert.equal(stats.pendingVisits, 1);
   assert.equal(stats.conflictVisits, 1);
 });
+
+test('uses the visit with the latest visit date regardless of record order or timestamps', () => {
+  const stats = helpers.visitStatsByLot([
+    { tipo: 'malezas', createdAt: '2026-04-30T10:00:00Z', datos: { LOTE: '17', FECHA: '2026-03-10', '% CONTROL': '80' } },
+    { tipo: 'malezas', createdAt: '2026-03-01T10:00:00Z', datos: { LOTE: '17', FECHA: '2026-03-20T08:00', '% CONTROL': '40' } },
+    { tipo: 'malezas', datos: { LOTE: '17', '% CONTROL': '10' } }
+  ]).get('0000017');
+  assert.equal(stats.latestDate, '2026-03-20');
+  assert.equal(stats.latestControlPercent, 40);
+});

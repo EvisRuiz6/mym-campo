@@ -5,7 +5,7 @@ const PROFILE_KEY = 'mym-campo-auth-profile';
 const INVITE_PENDING_KEY = 'mym-campo-invite-pending';
 const LOT_LOOKUP_CACHE_KEY = 'mym-campo-lot-lookup:';
 const WORKSPACE_MENU_KEY = 'mym-campo-workspace-menu:';
-const WEB_VERSION = 78;
+const WEB_VERSION = 80;
 const WORKSPACE_PAGES = ['inicio', 'capturar', 'pendientes', 'registros', 'gestionar', 'variacion-vuelo', 'clima-grafica', 'seguimiento-lotes', 'programacion-semanal', 'usuarios', 'exportar-excel', 'actualizacion'];
 const NO_EMAIL_AUTH_DOMAIN = 'users.mym-campo.invalid';
 const ROLE_OPTIONS = ['aereo', 'terrestre', 'supervisor', 'coordinador', 'admin'];
@@ -108,7 +108,7 @@ const childSchemas = {
   malezas_detalle: [
     { label: 'FECHA', key: 'FECHA', type: 'date', value: localDate() },
     { label: 'LOTE', key: 'LOTE', lotLookup: true },
-    { label: 'LABOR', key: 'LABOR', type: 'select', required: true, options: ['Plantilla', 'Soca'] },
+    { label: 'LABOR', key: 'LABOR', required: true, readonly: true, hint: 'Se completa con el ESTADO del plan de visita de este lote.' },
     { label: '% CONTROL', key: '% CONTROL', type: 'number', step: '0.01', min: '0', max: '100' },
     { label: '% COBERTURA', key: '% COBERTURA', type: 'number', step: '0.01', min: '0', max: '100', readonly: true, hint: 'Se calcula automáticamente como 100 menos el % CONTROL.' },
     { label: 'CATORCENA', key: 'CATORCENA', type: 'number', step: '1', readonly: true, hint: 'Se calcula automáticamente según la fecha del detalle.' },
@@ -214,7 +214,7 @@ const childSchemas = {
 };
 const $ = (selector, root) => (root || document).querySelector(selector);
 const $$ = (selector, root) => [...(root || document).querySelectorAll(selector)];
-const state = { db: null, user: null, authSession: null, configured: false, syncConnected: false, syncBusy: false, syncIdleWaiters: [], syncRequested: false, refreshPromise: null, currentModule: null, editingRecord: null, recordTimeTimer: null, lotLookup: Object.create(null), lotLookupRequests: new Map(), zoneOptions: [], zonesReady: false, usersLoadPromise: null, visitMap: null, flightReportRecords: [], flightVariationRecords: [], flightVariationLoadSeq: 0, flightVariationDrone: '', flightVariationSource: '', climateRecords: [], climateLoadSeq: 0, climateSelected: '', climateSource: '', acceptingInvite: false, lotFollowupPlans: [], lotFollowupVisits: [], lotWeeklyPrograms: [], lotFollowupLoadPromise: null, lotFollowupDateId: 0, editingLotFollowup: null, editingLotWeeklyProgramId: null, lotWeeklyProgramDraftKey: '', lotWeeklyProgramDraftLotCodes: [] };
+const state = { db: null, user: null, authSession: null, configured: false, syncConnected: false, syncBusy: false, syncIdleWaiters: [], syncRequested: false, refreshPromise: null, currentModule: null, editingRecord: null, recordTimeTimer: null, lotLookup: Object.create(null), lotLookupRequests: new Map(), zoneOptions: [], zonesReady: false, usersLoadPromise: null, visitMap: null, flightReportRecords: [], flightVariationRecords: [], flightVariationLoadSeq: 0, flightVariationDrone: '', flightVariationSource: '', climateRecords: [], climateLoadSeq: 0, climateSelected: '', climateSource: '', acceptingInvite: false, lotFollowupPlans: [], lotFollowupVisits: [], lotWeeklyPrograms: [], lotFollowupLoaded: false, lotFollowupLoadPromise: null, lotFollowupDateId: 0, editingLotFollowup: null, editingLotWeeklyProgramId: null, lotWeeklyProgramDraftKey: '', lotWeeklyProgramDraftLotCodes: [] };
 
 function lotLookupCacheKey() {
   const scopeKey = [state.user.role, ...(state.user.allowedZones || []).slice().sort()].join(':');
@@ -1211,8 +1211,8 @@ function weedsFields(prefix) {
     fieldMarkup({ label: 'RESPONSABLE', name: 'RESPONSABLE', value: state.user.displayName }, prefix + 'weeds-owner', true) +
     fieldMarkup({ label: 'ZONA', name: 'ZONA', placeholder: 'Se completa al seleccionar la finca', locationTarget: 'zona', farmZoneTarget: true }, prefix + 'weeds-zone', true) +
     fieldMarkup({ label: 'FINCA', name: 'FINCA', type: 'select', locationTarget: 'finca', farmSelector: true, options: farmOptions }, prefix + 'weeds-farm', true) +
-    '<div class="field full"><div class="field-hint" data-farm-zone-status role="status">Selecciona una finca para completar la zona.</div></div><div class="field full"><div class="field-hint" data-lot-location-status role="status">Ingresa un lote para completar finca y zona.</div></div></div></section><section class="form-section"><h2>Datos Malezas por lote</h2><p class="field-hint">Puedes agregar un detalle por cada lote visitado. Los registros quedan vinculados a esta visita en la captura local.</p>' +
-    repeatSection('malezas_detalle', 'Detalle de malezas', 'Agregar lote', 'Incluye lote, labor (Plantilla o Soca), porcentajes de control y cobertura, catorcena automática y observaciones.') + '</section>';
+    '<div class="field full"><div class="field-hint" data-farm-zone-status role="status">Selecciona una finca para completar la zona.</div></div><div class="field full"><div class="field-hint" data-lot-location-status role="status">Ingresa un lote para completar finca y zona.</div></div></div></section><section class="form-section"><h2>Datos Malezas por lote</h2><p class="field-hint">Puedes agregar un detalle por cada lote visitado. Los registros quedan vinculados a esta visita en la captura local.</p><p class="field-hint" data-weed-labor-status role="status" aria-live="polite">La labor se completa con el ESTADO del plan de visita del lote.</p>' +
+    repeatSection('malezas_detalle', 'Detalle de malezas', 'Agregar lote', 'Incluye lote, labor del plan, porcentajes de control y cobertura, catorcena automática y observaciones.') + '</section>';
 }
 function eppFields() {
   return commonFields() + '<section class="form-section"><h2>Labor y asistencia</h2><div class="field-grid">' +
@@ -1569,6 +1569,28 @@ function updateWeedsCatorcena(row) {
       : 'Sin catorcena: fecha fuera del calendario disponible (20/10/2025 al 17/10/2027).';
   }
 }
+function applyWeedLaborFromPlan(row, plans) {
+  if (!row) return '';
+  const lotInput = row.querySelector('[data-child-field="LOTE"]');
+  const laborInput = row.querySelector('[data-child-field="LABOR"]');
+  if (!lotInput || !laborInput) return '';
+  const labor = lotFollowupLabor(plans, lotInput.value);
+  laborInput.value = labor;
+  return labor;
+}
+function refreshWeedPlanLabor(root) {
+  const status = root && root.querySelector('[data-weed-labor-status]');
+  const rows = root ? $$('.child-row', root).filter(row => row.querySelector('[data-child-field="LOTE"]')) : [];
+  rows.forEach(row => applyWeedLaborFromPlan(row, state.lotFollowupPlans));
+  if (!status) return;
+  const selectedRows = rows.filter(row => $('[data-child-field="LOTE"]', row).value.trim());
+  const missing = selectedRows.find(row => !String($('[data-child-field="LABOR"]', row).value || '').trim());
+  status.textContent = missing
+    ? 'No se encontró ESTADO para el lote ' + $('[data-child-field="LOTE"]', missing).value + ' en su plan de visita.'
+    : selectedRows.length
+      ? 'Labor completada desde ESTADO del plan de visita.'
+      : 'La labor se completa con el ESTADO del plan de visita del lote.';
+}
 function updateWeedsCoverage(row) {
   if (!row) return;
   const controlInput = row.querySelector('[data-child-field="% CONTROL"]');
@@ -1805,7 +1827,19 @@ function chooseModule(key) {
   }
   if (key === 'malezas') {
     $('#weeds-retry-location').addEventListener('click', captureWeedsLocation);
-    if (!state.editingRecord) captureWeedsLocation();
+    if (!state.editingRecord) {
+      captureWeedsLocation();
+      const laborStatus = $('[data-weed-labor-status]', $('#form-fields'));
+      if (laborStatus) laborStatus.textContent = 'Consultando el plan de visita para completar la labor…';
+      const planLoad = state.lotFollowupLoaded ? Promise.resolve() : loadLotFollowupPlansForMalezas();
+      void planLoad.then(() => {
+        if (state.currentModule === 'malezas' && !state.editingRecord) refreshWeedPlanLabor($('#form-fields'));
+      }).catch(error => {
+        if (state.currentModule === 'malezas' && !state.editingRecord && laborStatus) {
+          laborStatus.textContent = error.message || 'No se pudo consultar la labor del plan de visita.';
+        }
+      });
+    }
   }
   if (key === 'epp') {
     const updateEppSummary = () => {
@@ -3215,6 +3249,13 @@ function normalizeVisitMapLotCode(value) {
   const code = String(value == null ? '' : value).trim();
   return /^\d{1,7}$/.test(code) ? code.padStart(7, '0') : code;
 }
+function lotFollowupLabor(plans, lotCode) {
+  const normalizedLotCode = normalizeVisitMapLotCode(lotCode);
+  const plan = (Array.isArray(plans) ? plans : []).find(item =>
+    normalizeVisitMapLotCode(item && item.lot_code) === normalizedLotCode
+  );
+  return String(plan && plan.crop_state || '').trim();
+}
 function decodeXlsxXmlText(value) {
   return String(value || '')
     .replace(/&(#x[\da-f]+|#\d+|lt|gt|quot|apos|amp);/g, entity => {
@@ -3998,7 +4039,7 @@ function visitStatsByLot(records) {
       if (!detail || typeof detail !== 'object') continue;
       const code = normalizeVisitMapLotCode(detail.LOTE == null ? detail.lote : detail.LOTE);
       if (!code) continue;
-      const date = String(detail.FECHA || data.FECHA || data.fecha || record.createdAt || '');
+      const date = String(detail.FECHA || data.FECHA || data.fecha || record.createdAt || '').slice(0, 10);
       const sample = { date, location: malezasLocationValue(detail, data), locationSource: malezasLocationSource(detail, data), controlPercent: visitMapControlPercent(detail['% CONTROL']),
         malezas: Array.isArray(detail.malezas) ? detail.malezas : [] };
       const previous = recordLots.get(code);
@@ -4008,7 +4049,7 @@ function visitStatsByLot(records) {
       const code = normalizeVisitMapLotCode(data.LOTE == null ? data.lote : data.LOTE);
       if (code) {
         recordLots.set(code, {
-          date: String(data.FECHA || data.fecha || record.createdAt || ''),
+          date: String(data.FECHA || data.fecha || record.createdAt || '').slice(0, 10),
           location: malezasLocationValue(data, data),
           locationSource: malezasLocationSource(data, data),
           controlPercent: visitMapControlPercent(data['% CONTROL']),
@@ -4032,7 +4073,9 @@ function visitStatsByLot(records) {
       if (record.pendingConflict) lotStats.conflictVisits += 1;
       if (sample.location) lotStats.locations.push({ location: sample.location, source: sample.locationSource, date: sample.date });
       if (sample.date && sample.date > lotStats.latestDate) lotStats.latestDate = sample.date;
-      if (!lotStats.latestSampleDate || sample.date >= lotStats.latestSampleDate) {
+      // La visita más reciente se define por su fecha; una visita sin fecha nunca desplaza a una fechada.
+      if (!lotStats.hasSample || sample.date >= lotStats.latestSampleDate) {
+        lotStats.hasSample = true;
         lotStats.latestSampleDate = sample.date;
         lotStats.latestControlPercent = sample.controlPercent;
         lotStats.latestMalezas = sample.malezas;
@@ -4289,6 +4332,7 @@ function renderVisitMap(boundaries, visits) {
     validLotCodes.has(normalizeVisitMapLotCode(boundary && boundary.lot_code))
   );
   state.visitMap = { lots: lotMetadata, visits, boundaries: reportBoundaries };
+  state.visitMapZoom = 1;
   summary.textContent = visitedLots + ' de ' + lots.length + ' lotes muestreados · ' +
     totalVisits + (totalVisits === 1 ? ' visita registrada' : ' visitas registradas') +
     ' · ' + lotsWithControl + ' con % de control';
@@ -4357,8 +4401,8 @@ function selectVisitMapLot(lotCode) {
     details.push(stats.visits + (stats.visits === 1 ? ' visita' : ' visitas'));
     if (stats.pendingVisits) details.push(stats.pendingVisits + ' pendiente(s) de sincronizar');
     if (stats.conflictVisits) details.push(stats.conflictVisits + ' conflicto(s) por revisar');
-    details.push('Último muestreo: ' + (stats.latestDate ? formatDate(String(stats.latestDate).slice(0, 10)) : 'Sin fecha'));
-    details.push('Control de maleza: ' + (stats.latestControlPercent == null
+    details.push('Última visita: ' + (stats.latestDate ? formatDate(String(stats.latestDate).slice(0, 10)) : 'Sin fecha'));
+    details.push('Porcentaje de control: ' + (stats.latestControlPercent == null
       ? 'Sin dato'
       : formatVisitMapControlPercent(stats.latestControlPercent)));
     if (stats.latestControlPercent != null) {
@@ -4374,6 +4418,46 @@ function selectVisitMapLot(lotCode) {
   $$('.visit-map-lot', $('#visit-map-stage')).forEach(path => {
     path.classList.toggle('is-selected', path.dataset.visitLot === lotCode);
   });
+}
+function visitMapFarmName(boundary) {
+  return String(boundary && boundary.finca || '').trim();
+}
+function populateVisitMapFarmFilter() {
+  const select = $('#visit-map-farm');
+  const source = state.visitMapSource;
+  if (!select || !source) return;
+  const farms = [...new Set(source.boundaries
+    .filter(boundary => userCanAccessZone(boundary && boundary.zone))
+    .map(visitMapFarmName).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  select.innerHTML = '<option value="">Todas las fincas</option>' +
+    farms.map(farm => '<option value="' + esc(farm) + '">' + esc(farm) + '</option>').join('');
+  select.value = '';
+}
+function renderVisitMapFiltered() {
+  const source = state.visitMapSource;
+  if (!source) return;
+  const select = $('#visit-map-farm');
+  const farm = select ? select.value : '';
+  const boundaries = farm
+    ? source.boundaries.filter(boundary => visitMapFarmName(boundary) === farm)
+    : source.boundaries;
+  renderVisitMap(boundaries, source.visits);
+  const zoom = $('#visit-map-zoom');
+  if (zoom) zoom.hidden = !state.visitMap;
+  if (source.note) $('#visit-map-status').textContent += source.note;
+}
+function setVisitMapZoom(factor) {
+  const stage = $('#visit-map-stage');
+  const map = stage.querySelector('.satellite-map');
+  if (!map) return;
+  const previousWidth = map.offsetWidth || 1, previousHeight = map.offsetHeight || 1;
+  const centerX = (stage.scrollLeft + stage.clientWidth / 2) / previousWidth;
+  const centerY = (stage.scrollTop + stage.clientHeight / 2) / previousHeight;
+  const zoom = factor == null ? 1 : Math.min(6, Math.max(1, (state.visitMapZoom || 1) * factor));
+  state.visitMapZoom = zoom;
+  map.style.width = (zoom * 100) + '%';
+  stage.scrollLeft = centerX * map.offsetWidth - stage.clientWidth / 2;
+  stage.scrollTop = centerY * map.offsetHeight - stage.clientHeight / 2;
 }
 async function openVisitMap() {
   if (!state.user || !['admin', 'supervisor'].includes(state.user.role)) {
@@ -4407,12 +4491,16 @@ async function openVisitMap() {
     const queuedIds = new Set(queued.map(record => record.id));
     const visibleRecords = visibleLocalRecords(records.filter(record => !queuedIds.has(record.id)).concat(queued))
       .filter(record => record.tipo === 'malezas');
-    renderVisitMap(snapshot.boundaries, visitStatsByLot(visibleRecords));
-    if (snapshot.savedAt) $('#visit-map-status').textContent +=
-      ' Límites guardados el ' + offlineSnapshotDate(snapshot) + '; pueden estar desactualizados.';
+    state.visitMapSource = {
+      boundaries: snapshot.boundaries, visits: visitStatsByLot(visibleRecords),
+      note: snapshot.savedAt ? ' Límites guardados el ' + offlineSnapshotDate(snapshot) + '; pueden estar desactualizados.' : ''
+    };
+    populateVisitMapFarmFilter();
+    renderVisitMapFiltered();
   } catch (error) {
     console.error('No se pudo cargar el mapa de muestreos.', error);
     state.visitMap = null;
+    state.visitMapSource = null;
     $('#visit-map-summary').textContent = '';
     $('#visit-map-detail').textContent = '';
     $('#visit-map-legend').hidden = true;
@@ -4824,6 +4912,7 @@ function clearLotFollowupData() {
   state.lotFollowupPlans = [];
   state.lotFollowupVisits = [];
   state.lotWeeklyPrograms = [];
+  state.lotFollowupLoaded = false;
   state.lotFollowupLoadPromise = null;
   state.editingLotFollowup = null;
   $('#lot-followup-summary').innerHTML = '';
@@ -5136,6 +5225,37 @@ async function fetchAllLotFollowupPlans() {
     if (page.length < 1000) return plans;
   }
 }
+async function loadLotFollowupPlansForMalezas() {
+  if (!canAccessLotFollowup() || state.lotFollowupLoaded) return;
+  if (state.lotFollowupLoadPromise) {
+    await state.lotFollowupLoadPromise;
+    return;
+  }
+  const user = { ...state.user, allowedZones: [...(state.user.allowedZones || [])] };
+  const key = offlineSnapshotKey('lot-followup', user);
+  let plans;
+  if (state.configured && navigator.onLine) {
+    try {
+      plans = await fetchAllLotFollowupPlans();
+    } catch (error) {
+      if (!error.connectionFailure) throw error;
+      const snapshot = await getOfflineSnapshot(key);
+      if (!snapshot || !Array.isArray(snapshot.plans) || !snapshot.savedAt) {
+        throw new Error('No hay planes de visita guardados para esta cuenta. Conéctate e inténtalo de nuevo.');
+      }
+      plans = snapshot.plans;
+    }
+  } else {
+    const snapshot = await getOfflineSnapshot(key);
+    if (!snapshot || !Array.isArray(snapshot.plans) || !snapshot.savedAt) {
+      throw new Error('No hay planes de visita guardados para esta cuenta. Conéctate e inténtalo de nuevo.');
+    }
+    plans = snapshot.plans;
+  }
+  if (!sameOfflineScope(user)) return;
+  state.lotFollowupPlans = plans;
+  state.lotFollowupLoaded = true;
+}
 async function fetchAllLotWeeklyPrograms() {
   const programs = [];
   for (let offset = 0, page; ; offset += 1000) {
@@ -5190,6 +5310,7 @@ async function loadLotFollowup() {
         if (!error.connectionFailure) {
           state.lotFollowupPlans = [];
           state.lotFollowupVisits = [];
+          state.lotFollowupLoaded = false;
           renderLotFollowupLotOptions();
           renderLotFollowup();
           throw error;
@@ -5202,6 +5323,7 @@ async function loadLotFollowup() {
     if (!snapshot || !Array.isArray(snapshot.plans) || !Array.isArray(snapshot.visits) || !snapshot.savedAt) {
       state.lotFollowupPlans = [];
       state.lotFollowupVisits = [];
+      state.lotFollowupLoaded = false;
       renderLotFollowupLotOptions();
       renderLotFollowup();
       throw new Error('No hay seguimiento guardado para esta cuenta. Conéctate y actualiza la programación.');
@@ -5217,6 +5339,7 @@ async function loadLotFollowup() {
     const pendingIds = new Set(pendingVisits.map(visit => visit.record_id));
     state.lotFollowupPlans = snapshot.plans;
     state.lotFollowupVisits = snapshot.visits.filter(visit => !pendingIds.has(visit.record_id)).concat(pendingVisits);
+    state.lotFollowupLoaded = true;
     renderLotFollowupLotOptions();
     renderLotFollowup();
     setLotFollowupStatus(saveWarning
@@ -5423,6 +5546,7 @@ async function openWeeklyCapture(button, reviewGroup) {
     const lot = $('[data-child-field="LOTE"]', row);
     lot.value = visit.lotCode;
     lot.readOnly = true;
+    applyWeedLaborFromPlan(row, state.lotFollowupPlans);
     const detailDate = $('[data-child-field="FECHA"]', row);
     detailDate.min = visit.cycleDate;
     detailDate.required = true;
@@ -5470,8 +5594,16 @@ async function openWeeklyCapture(button, reviewGroup) {
       const detailDate = $('[data-child-field="FECHA"]', row);
       detailDate.value = mainDate.value;
       detailDate.dataset.visitDateValue = mainDate.value;
-      setFormValue($('[data-child-field="LABOR"]', row), '');
     }
+  }
+  const laborStatus = $('[data-weed-labor-status]', fields);
+  const missingLabor = visits.find((visit, index) =>
+    !String($('[data-child-field="LABOR"]', $$('.child-row', list)[index]).value || '').trim()
+  );
+  if (laborStatus) {
+    laborStatus.textContent = missingLabor
+      ? 'No se encontró ESTADO para el lote ' + missingLabor.lotCode + ' en su plan de visita.'
+      : 'Labor completada desde ESTADO del plan de visita.';
   }
   farmInput.value = location.finca;
   farmInput.disabled = true;
@@ -5525,6 +5657,14 @@ async function saveWeeklyCapture(event) {
   try {
     await flushWeeklyCaptureDraft();
     const rows = $$('.child-row', $('[data-repeat-list="malezas_detalle"]', $('#weekly-capture-fields')));
+    const missingLabor = rows.find((row, index) =>
+      !(capture.excludedVisits && capture.excludedVisits.has(weeklyVisitIdentity(capture.visits[index]))) &&
+      !String($('[data-child-field="LABOR"]', row).value || '').trim()
+    );
+    if (missingLabor) {
+      const lot = $('[data-child-field="LOTE"]', missingLabor).value;
+      throw new Error('No se encontró ESTADO del plan de visita para el lote ' + lot + '. Actualiza el plan antes de guardar.');
+    }
     const invalidDate = rows.find((row, index) => {
       if (capture.excludedVisits && capture.excludedVisits.has(weeklyVisitIdentity(capture.visits[index]))) return false;
       const input = $('[data-child-field="FECHA"]', row);
@@ -6171,6 +6311,7 @@ async function startSession(user, session) {
   resetExcelExport();
   state.authSession = session;
   state.visitMap = null;
+  state.visitMapSource = null;
   clearLotFollowupData();
   saveAuthSession(session);
   saveProfile(user);
@@ -6216,6 +6357,7 @@ async function endSession() {
   $('#users-load-status').hidden = true;
   setMobileMenu(false);
   state.visitMap = null;
+  state.visitMapSource = null;
   state.flightReportRecords = [];
   resetFlightVariation();
   resetClimateChart();
@@ -6608,6 +6750,9 @@ document.addEventListener('change', event => {
 });
 $('#capture-form').addEventListener('input', event => {
   if (event.target.matches('[data-lot-lookup]')) void updateLotLocations($('#form-fields'), false);
+  if (state.currentModule === 'malezas' && !state.editingRecord && event.target.matches('[data-lot-lookup]')) {
+    refreshWeedPlanLabor($('#form-fields'));
+  }
   if (event.target.matches('[data-farm-selector]')) updateZoneFromFarm($('#form-fields'));
   if (state.currentModule === 'vuelos' && ['labor', 'litros', 'area_ha'].includes(event.target.name)) {
     updateFlightMetricsReadouts();
@@ -6620,6 +6765,9 @@ $('#capture-form').addEventListener('input', event => {
 });
 $('#capture-form').addEventListener('change', event => {
   if (event.target.matches('[data-lot-lookup]')) void updateLotLocations($('#form-fields'), true);
+  if (state.currentModule === 'malezas' && !state.editingRecord && event.target.matches('[data-lot-lookup]')) {
+    refreshWeedPlanLabor($('#form-fields'));
+  }
   if (event.target.matches('[data-farm-selector]')) updateZoneFromFarm($('#form-fields'));
   if (state.currentModule === 'vuelos' && ['labor', 'litros', 'area_ha'].includes(event.target.name)) {
     updateFlightMetricsReadouts();
@@ -6639,6 +6787,17 @@ $('#capture-form').addEventListener('submit', async event => {
   const editing = state.editingRecord;
   const moduleKey = state.currentModule;
   const captureTime = captureTimestamp();
+  if (moduleKey === 'malezas') {
+    const list = $('[data-repeat-list="malezas_detalle"]', $('#form-fields'));
+    const missingLabor = list && $$('.child-row', list).find(row =>
+      $('[data-child-field="LOTE"]', row).value.trim() &&
+      !String($('[data-child-field="LABOR"]', row).value || '').trim()
+    );
+    if (missingLabor) {
+      toast('No se encontró ESTADO del plan de visita para el lote ' + $('[data-child-field="LOTE"]', missingLabor).value + '.');
+      return;
+    }
+  }
   if (editing && editing.syncStatus === 'synced' && !navigator.onLine) {
     toast('Conéctate a internet para guardar cambios de una captura sincronizada.');
     return;
@@ -6988,6 +7147,10 @@ $('#pending-logout').addEventListener('click', endSession);
 $('#record-search').addEventListener('input', refreshLists);
 $('#manage-record-search').addEventListener('input', refreshLists);
 $('#open-visit-map').addEventListener('click', openVisitMap);
+$('#visit-map-farm').addEventListener('change', renderVisitMapFiltered);
+$('#visit-map-zoom-in').addEventListener('click', () => setVisitMapZoom(1.5));
+$('#visit-map-zoom-out').addEventListener('click', () => setVisitMapZoom(1 / 1.5));
+$('#visit-map-zoom-reset').addEventListener('click', () => setVisitMapZoom(null));
 let malezasSummary = { records: [], user: null, source: '', sequence: 0 };
 function resetMalezasSummary() {
   malezasSummary = { records: [], user: null, source: '', sequence: malezasSummary.sequence + 1 };

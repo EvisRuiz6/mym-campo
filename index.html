@@ -7,7 +7,7 @@
   <meta name="description" content="Captura de labores aéreas y terrestres para MyM Data">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="app.css?v=33">
+  <link rel="stylesheet" href="app.css?v=34">
   <title>MyM Campo</title>
 </head>
 <body>
@@ -410,6 +410,14 @@
           <span><i class="visit-map-swatch control-high" aria-hidden="true"></i> 75-100%</span>
           <span><i class="visit-location-swatch" aria-hidden="true"></i> Ubicación registrada</span>
         </div>
+        <div class="visit-map-tools">
+          <label class="visit-map-farm-field">Finca <select id="visit-map-farm" aria-label="Filtrar lotes por finca"><option value="">Todas las fincas</option></select></label>
+          <div id="visit-map-zoom" class="visit-map-zoom" role="group" aria-label="Zoom del mapa" hidden>
+            <button id="visit-map-zoom-out" class="secondary-button" type="button" aria-label="Alejar">−</button>
+            <button id="visit-map-zoom-reset" class="secondary-button" type="button">Restablecer</button>
+            <button id="visit-map-zoom-in" class="secondary-button" type="button" aria-label="Acercar">+</button>
+          </div>
+        </div>
         <div id="visit-map-stage" class="visit-map-stage"></div>
         <p id="visit-map-detail" class="visit-map-detail" role="status" aria-live="polite"></p>
         <p id="visit-map-status" class="field-hint" role="status" aria-live="polite">Los límites solo se cargan desde Supabase con tus permisos de zona.</p>
@@ -489,6 +497,6 @@
   <script src="config.js"></script>
   <script src="vendor/exceljs-4.4.0.min.js"></script>
   <script src="excel-export.js?v=3"></script>
-  <script src="app.js?v=78"></script>
+  <script src="app.js?v=80"></script>
 </body>
 </html>

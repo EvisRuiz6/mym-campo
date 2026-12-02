@@ -342,7 +342,12 @@ dialog::backdrop { background: #17241c88; }
 .visit-map-swatch.control-medium-low { background: #e8b37d; border-color: #9b672e; }
 .visit-map-swatch.control-medium-high { background: #e4d27f; border-color: #82702b; }
 .visit-map-swatch.control-high { background: #93bf96; border-color: #3e7048; }
-.visit-map-stage { min-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
+.visit-map-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; }
+.visit-map-farm-field { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.visit-map-farm-field select { min-height: 36px; }
+.visit-map-zoom { display: inline-flex; gap: 6px; }
+.visit-map-zoom button { min-height: 36px; min-width: 40px; padding: 0 10px; }
+.visit-map-stage { min-height: 180px; max-height: 70vh; overflow: auto; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
 .visit-map-svg { display: block; width: 100%; height: auto; }
 .visit-map-lot { fill: #f4f6f3; fill-opacity: .35; stroke: #9aa99e; stroke-width: 1; vector-effect: non-scaling-stroke; cursor: pointer; transition: fill .12s, stroke .12s; }
 .visit-map-lot.is-visited { fill-opacity: .55; }
